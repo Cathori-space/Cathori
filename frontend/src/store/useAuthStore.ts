@@ -11,7 +11,7 @@ import { clearGuestSelection, getGuestSelection, saveGuestSelection } from '@/sr
 import { assertCurrentSession, getSessionId, rotateSession } from '@/src/services/session';
 import { clearTokens, getTokens, saveTokens } from '@/src/services/tokenStorage';
 import { useMembershipPromptStore } from '@/src/store/useMembershipPromptStore';
-import { useSearchHistoryStore } from '@/src/store/useSearchHistoryStore';
+import { useGuestSearchHistoryStore, useSearchHistoryStore } from '@/src/store/useSearchHistoryStore';
 import type { AuthUser, LoginResponse, ReissueResponse, UserTag } from '@/src/types/auth';
 
 export type AuthStatus = 'initializing' | 'unauthenticated' | 'guest' | 'authenticated';
@@ -48,7 +48,15 @@ function resetSession() {
   queryClient.clear();
   useMembershipPromptStore.getState().close();
   useSearchHistoryStore.getState().clearAll();
+  useGuestSearchHistoryStore.getState().clearAll();
   return id;
+}
+
+function flushSearchHistory() {
+  return Promise.all([
+    useSearchHistoryStore.getState().flush(),
+    useGuestSearchHistoryStore.getState().flush(),
+  ]);
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -64,6 +72,7 @@ export const useAuthStore = create<AuthState>()(
         set({ ...EMPTY_AUTH, status: 'initializing', sessionId: id });
         try {
           await enqueueStorage(async () => {
+            await flushSearchHistory();
             // 대기 중 세션이 바뀌면 이전 로그인 결과를 저장하지 않는다.
             assertCurrentSession(id);
             await clearGuestSelection();
@@ -108,6 +117,7 @@ export const useAuthStore = create<AuthState>()(
         return enqueueStorage(async () => {
           try {
             await clearTokens();
+            await flushSearchHistory();
           } finally {
             await clearGuestSelection();
           }
@@ -121,6 +131,7 @@ export const useAuthStore = create<AuthState>()(
         set({ ...EMPTY_AUTH, status: 'initializing', sessionId: id });
         try {
           await enqueueStorage(async () => {
+            await flushSearchHistory();
             await clearTokens();
             await saveGuestSelection();
           });

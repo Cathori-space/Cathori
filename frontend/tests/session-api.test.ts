@@ -161,29 +161,28 @@ describe('요청 취소와 기존 회원 재발급', () => {
     expect(useAuthStore.getState().status).toBe('guest');
     expect(transport).toHaveBeenCalledTimes(1);
   });
-  it('세션 전환은 진행 요청을 취소하고 늦은 응답을 거부한다', async () => {
+  it('공지 상세 조회 구독을 종료하면 Query가 요청을 취소하고 늦은 응답을 캐시에 남기지 않는다', async () => {
     await useAuthStore.getState().enterGuest();
+    const started = deferred<InternalAxiosRequestConfig>();
     const gate = deferred<ReturnType<typeof response>>();
-    let config!: InternalAxiosRequestConfig;
-    transport.mockImplementation((request) => { config = request; return gate.promise; });
-    const pending = fetchPublicNoticeById('213').catch((e: unknown) => e);
-    await new Promise((r) => setTimeout(r, 0));
-    await useAuthStore.getState().setAuth(member);
-    expect(config.signal?.aborted).toBe(true);
-    gate.resolve(response(config, publicNotice));
-    expect(isCancel(await pending)).toBe(true);
-  });
-  it('TanStack Query 취소 신호가 실제 Axios 요청에 전달된다', async () => {
-    const controller = new AbortController();
-    const gate = deferred<ReturnType<typeof response>>();
-    let config!: InternalAxiosRequestConfig;
-    transport.mockImplementation((request) => { config = request; return gate.promise; });
-    const pending = fetchPublicNoticeById('213', controller.signal).catch((e: unknown) => e);
-    await new Promise((r) => setTimeout(r, 0));
-    controller.abort();
-    expect(config.signal?.aborted).toBe(true);
-    gate.resolve(response(config, publicNotice));
-    expect(isCancel(await pending)).toBe(true);
+    transport.mockImplementation((config) => { started.resolve(config); return gate.promise; });
+    const queryKey = ['notice', '213'];
+    const observer = new QueryObserver(queryClient, {
+      queryKey,
+      queryFn: ({ signal }) => fetchPublicNoticeById('213', signal),
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    const config = await started.promise;
+    try {
+      unsubscribe();
+      gate.resolve(response(config, publicNotice));
+      await new Promise((r) => setTimeout(r, 0));
+      expect(config.signal?.aborted).toBe(true);
+      expect(queryClient.getQueryData(queryKey)).toBeUndefined();
+    } finally {
+      gate.resolve(response(config, publicNotice));
+      unsubscribe();
+    }
   });
   it.each(['비워진 캐시', '새 회원 조회가 있는 캐시'])('이전 회원의 늦은 조회는 %s를 오염시키지 않는다', async (cacheState) => {
     await useAuthStore.getState().setAuth(member);

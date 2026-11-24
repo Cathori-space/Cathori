@@ -244,6 +244,43 @@ describe('요청 취소와 기존 회원 재발급', () => {
     expect(transport.mock.calls.filter(([config]) => config.url === '/api/notices')).toHaveLength(1);
     expect(useAuthStore.getState().status).toBe('authenticated');
   });
+  it('재발급 후 재시도 전송을 기다리다 회원이 바뀌면 이전 요청을 새 토큰으로 보내지 않는다', async () => {
+    await useAuthStore.getState().setAuth(member);
+    const started = deferred<void>();
+    const gate = deferred<void>();
+    // 재발급 완료 검사와 실제 재전송 사이에도 회원이 바뀔 수 있다.
+    const interceptor = apiClient.interceptors.request.use(async (config) => {
+      if ((config as { _retry?: boolean })._retry) {
+        started.resolve();
+        await gate.promise;
+      }
+      return config;
+    });
+    transport.mockImplementation((config) => {
+      if (config.url === '/api/auth/reissue') {
+        return Promise.resolve(response(config, { accessToken: 'new-access', refreshToken: 'new-refresh' }));
+      }
+      return rejectStatus(config, 401);
+    });
+    const pending = apiClient.get('/api/notices').catch((e: unknown) => e);
+    try {
+      await started.promise;
+      await useAuthStore.getState().clearAuth();
+      await useAuthStore.getState().setAuth({ ...member, userId: 2, accessToken: 'other-access', refreshToken: 'other-refresh' });
+      gate.resolve();
+      expect(isCancel(await pending)).toBe(true);
+      expect(transport.mock.calls.filter(([config]) => config.url === '/api/notices')).toHaveLength(1);
+      expect(transport.mock.calls.filter(([config]) => config.url === '/api/auth/reissue')).toHaveLength(1);
+      expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', accessToken: 'other-access', refreshToken: 'other-refresh', user: { userId: 2 } });
+      await expect(SecureStore.getItemAsync('cathori.auth.access-token')).resolves.toBe('other-access');
+      await expect(SecureStore.getItemAsync('cathori.auth.refresh-token')).resolves.toBe('other-refresh');
+      expect(router.replace).not.toHaveBeenCalled();
+    } finally {
+      gate.resolve();
+      apiClient.interceptors.request.eject(interceptor);
+      await pending;
+    }
+  });
   it('재발급 실패는 unauthenticated로 끝나고 게스트가 되지 않는다', async () => {
     await useAuthStore.getState().setAuth(member);
     transport.mockImplementation((config) => rejectStatus(config, 401));

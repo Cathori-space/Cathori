@@ -17,19 +17,17 @@ export function rotateSession() {
   return sessionId;
 }
 
-export type SessionConfig = InternalAxiosRequestConfig & {
-  sessionId?: number;
+type CancellationConfig = InternalAxiosRequestConfig & {
   requestSignal?: InternalAxiosRequestConfig['signal'];
   releaseSessionSignal?: () => void;
 };
 
-export function installSessionInterceptors(client: AxiosInstance) {
-  client.interceptors.request.use((config: SessionConfig) => {
-    if (config.sessionId === undefined) {
-      config.sessionId = sessionId;
+export function installRequestCancellation(client: AxiosInstance) {
+  client.interceptors.request.use((config: CancellationConfig) => {
+    // 재시도에서도 이미 결합한 신호가 아닌 최초 호출자의 취소 신호를 유지한다.
+    if (!config.releaseSessionSignal) {
       config.requestSignal = config.signal;
     }
-    assertCurrentSession(config.sessionId);
     const requestController = new AbortController();
     const signals = [controller.signal, config.requestSignal];
     const abort = () => requestController.abort();
@@ -45,15 +43,13 @@ export function installSessionInterceptors(client: AxiosInstance) {
   });
   client.interceptors.response.use(
     (response) => {
-      const config = response.config as SessionConfig;
+      const config = response.config as CancellationConfig;
       config.releaseSessionSignal?.();
-      assertCurrentSession(config.sessionId!);
       return response;
     },
     (error) => {
-      const config = error.config as SessionConfig | undefined;
+      const config = error.config as CancellationConfig | undefined;
       config?.releaseSessionSignal?.();
-      if (config?.sessionId !== undefined) assertCurrentSession(config.sessionId);
       return Promise.reject(error);
     },
   );

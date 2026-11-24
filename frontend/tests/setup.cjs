@@ -26,9 +26,15 @@ jest.mock('react-native', () => {
 jest.mock('@react-native-async-storage/async-storage', () => ({
   getItem: jest.fn(async () => null), setItem: jest.fn(async () => {}), removeItem: jest.fn(async () => {}),
 }));
-jest.mock('expo-secure-store', () => ({
-  getItemAsync: jest.fn(async () => null), setItemAsync: jest.fn(async () => {}), deleteItemAsync: jest.fn(async () => {}),
-}));
+jest.mock('expo-secure-store', () => {
+  // 호출 여부뿐 아니라 지연된 저장·삭제 이후의 최종 토큰도 검증한다.
+  const items = new Map();
+  return {
+    getItemAsync: jest.fn(async (key) => items.get(key) ?? null),
+    setItemAsync: jest.fn(async (key, value) => { items.set(key, value); }),
+    deleteItemAsync: jest.fn(async (key) => { items.delete(key); }),
+  };
+});
 jest.mock('expo-router', () => {
   const router = { push: jest.fn(), replace: jest.fn(), back: jest.fn(), dismissTo: jest.fn(), canGoBack: jest.fn(() => true) };
   const Stack = ({ children }) => React.createElement('Stack', null, children);

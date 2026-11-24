@@ -15,7 +15,7 @@ import { getSessionId } from '@/src/services/session';
 import { cleanup, deferred, member, publicNotice, rejectStatus, response, transport } from './helpers';
 
 beforeEach(cleanup);
-afterEach(async () => { await cleanup(); jest.mocked(SecureStore.getItemAsync).mockResolvedValue(null); });
+afterEach(cleanup);
 
 describe('명시적 인증 상태와 저장소', () => {
   it('토큰이 없으면 unauthenticated이며 게스트 선택은 재실행 후 복원하지 않는다', async () => {
@@ -27,7 +27,8 @@ describe('명시적 인증 상태와 저장소', () => {
     expect(useAuthStore.getState().status).toBe('unauthenticated');
   });
   it('저장된 회원 토큰을 복원하고 명시적 게스트 진입으로 덮지 않는다', async () => {
-    jest.mocked(SecureStore.getItemAsync).mockImplementation(async (key) => key.includes('refresh') ? 'saved-refresh' : 'saved-access');
+    await SecureStore.setItemAsync('cathori.auth.access-token', 'saved-access');
+    await SecureStore.setItemAsync('cathori.auth.refresh-token', 'saved-refresh');
     await useAuthStore.getState().initializeAuth();
     await useAuthStore.getState().enterGuest();
     expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', accessToken: 'saved-access', refreshToken: 'saved-refresh' });
@@ -52,16 +53,53 @@ describe('명시적 인증 상태와 저장소', () => {
     await expect(useAuthStore.getState().setAuth(member, id)).rejects.toMatchObject({ code: 'ERR_CANCELED' });
     expect(useAuthStore.getState().status).toBe('guest');
   });
-  it('토큰 저장 도중 로그아웃하면 늦은 저장이 인증 상태를 복구하지 못한다', async () => {
+  it('토큰 저장 도중 로그아웃하면 메모리와 SecureStore에 이전 토큰이 남지 않는다', async () => {
+    const started = deferred<void>();
     const gate = deferred<void>();
-    jest.mocked(SecureStore.setItemAsync).mockImplementationOnce(() => gate.promise);
+    const save = jest.mocked(SecureStore.setItemAsync).getMockImplementation()!;
+    jest.mocked(SecureStore.setItemAsync).mockImplementationOnce(async (...args) => {
+      started.resolve();
+      await gate.promise;
+      await save(...args);
+    });
     const login = useAuthStore.getState().setAuth(member).catch((e: unknown) => e);
-    await Promise.resolve();
+    try {
+      await started.promise;
+      const logout = useAuthStore.getState().clearAuth();
+      gate.resolve();
+      expect(isCancel(await login)).toBe(true);
+      await logout;
+      expect(useAuthStore.getState()).toMatchObject({ status: 'unauthenticated', accessToken: null, refreshToken: null, user: null });
+      await expect(SecureStore.getItemAsync('cathori.auth.access-token')).resolves.toBeNull();
+      await expect(SecureStore.getItemAsync('cathori.auth.refresh-token')).resolves.toBeNull();
+    } finally {
+      gate.resolve();
+      await login;
+    }
+  });
+  it('토큰 삭제 도중 다른 회원이 로그인하면 SecureStore에 새 토큰 쌍이 남는다', async () => {
+    await useAuthStore.getState().setAuth(member);
+    const started = deferred<void>();
+    const gate = deferred<void>();
+    const remove = jest.mocked(SecureStore.deleteItemAsync).getMockImplementation()!;
+    jest.mocked(SecureStore.deleteItemAsync).mockImplementationOnce(async (...args) => {
+      started.resolve();
+      await gate.promise;
+      await remove(...args);
+    });
     const logout = useAuthStore.getState().clearAuth();
-    gate.resolve();
-    await Promise.all([login, logout]);
-    expect(useAuthStore.getState().status).toBe('unauthenticated');
-    expect(useAuthStore.getState().accessToken).toBeNull();
+    try {
+      await started.promise;
+      const login = useAuthStore.getState().setAuth({ ...member, userId: 2, accessToken: 'other-access', refreshToken: 'other-refresh' });
+      gate.resolve();
+      await Promise.all([logout, login]);
+      expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', accessToken: 'other-access', refreshToken: 'other-refresh', user: { userId: 2 } });
+      await expect(SecureStore.getItemAsync('cathori.auth.access-token')).resolves.toBe('other-access');
+      await expect(SecureStore.getItemAsync('cathori.auth.refresh-token')).resolves.toBe('other-refresh');
+    } finally {
+      gate.resolve();
+      await logout;
+    }
   });
   it('토큰 복원 실패를 자동 게스트 전환으로 처리하지 않는다', async () => {
     jest.mocked(SecureStore.getItemAsync).mockRejectedValueOnce(new Error('저장소 실패'));
@@ -147,19 +185,33 @@ describe('요청 취소와 기존 회원 재발급', () => {
     gate.resolve(response(config, publicNotice));
     expect(isCancel(await pending)).toBe(true);
   });
-  it('이전 쿼리 응답은 새 캐시에 복원되지 않는다', async () => {
-    await useAuthStore.getState().enterGuest();
-    const gate = deferred<ReturnType<typeof response>>();
-    let config!: InternalAxiosRequestConfig;
-    transport.mockImplementation((request) => { config = request; return gate.promise; });
-    const observer = new QueryObserver(queryClient, { queryKey: ['notice', '213'], queryFn: ({ signal }) => fetchPublicNoticeById('213', signal) });
-    const unsubscribe = observer.subscribe(() => {});
-    await new Promise((r) => setTimeout(r, 0));
+  it.each(['비워진 캐시', '새 회원 조회가 있는 캐시'])('이전 회원의 늦은 조회는 %s를 오염시키지 않는다', async (cacheState) => {
     await useAuthStore.getState().setAuth(member);
-    unsubscribe();
-    gate.resolve(response(config, publicNotice));
-    await new Promise((r) => setTimeout(r, 0));
-    expect(queryClient.getQueryData(['notice', '213'])).toBeUndefined();
+    const started = deferred<void>();
+    const gate = deferred<{ userId: number; isBookmarked: boolean }>();
+    const queryKey = ['notice', '213'];
+    // 전송 취소를 지원하지 않는 조회도 캐시 초기화만으로 격리되어야 한다.
+    const observer = new QueryObserver(queryClient, {
+      queryKey,
+      queryFn: () => { started.resolve(); return gate.promise; },
+    });
+    const unsubscribe = observer.subscribe(() => {});
+    try {
+      await started.promise;
+      await useAuthStore.getState().clearAuth();
+      await useAuthStore.getState().setAuth({ ...member, userId: 2 });
+      expect(queryClient.getQueryData(queryKey)).toBeUndefined();
+      const currentNotice = { userId: 2, isBookmarked: false };
+      if (cacheState === '새 회원 조회가 있는 캐시') {
+        await queryClient.fetchQuery({ queryKey, queryFn: async () => currentNotice });
+      }
+      gate.resolve({ userId: 1, isBookmarked: true });
+      await new Promise((r) => setTimeout(r, 0));
+      expect(queryClient.getQueryData(queryKey)).toEqual(cacheState === '비워진 캐시' ? undefined : currentNotice);
+    } finally {
+      gate.resolve({ userId: 1, isBookmarked: true });
+      unsubscribe();
+    }
   });
   it('동시 401은 재발급 한 번과 새 JWT로 재시도한다', async () => {
     await useAuthStore.getState().setAuth(member);
@@ -199,21 +251,70 @@ describe('요청 취소와 기존 회원 재발급', () => {
     expect(useAuthStore.getState().status).toBe('unauthenticated');
     expect(router.replace).toHaveBeenCalledWith('/login');
   });
-  it('이전 재발급 응답이나 실패가 새 회원 세션을 덮거나 종료하지 않는다', async () => {
+  it('재발급 응답을 기다리다 로그아웃하면 인증과 저장된 토큰이 복구되지 않는다', async () => {
     await useAuthStore.getState().setAuth(member);
+    const started = deferred<InternalAxiosRequestConfig>();
     const gate = deferred<ReturnType<typeof response>>();
-    let refreshConfig!: InternalAxiosRequestConfig;
     transport.mockImplementation((config) => {
-      if (config.url === '/api/auth/reissue') { refreshConfig = config; return gate.promise; }
+      if (config.url === '/api/auth/reissue') { started.resolve(config); return gate.promise; }
       return rejectStatus(config, 401);
     });
     const pending = apiClient.get('/api/notices').catch((e: unknown) => e);
-    await new Promise((r) => setTimeout(r, 0));
+    const config = await started.promise;
     await useAuthStore.getState().clearAuth();
-    await useAuthStore.getState().setAuth({ ...member, accessToken: 'other', userId: 2 });
-    gate.resolve(response(refreshConfig, { accessToken: 'old-refresh', refreshToken: 'old' }));
+    gate.resolve(response(config, { accessToken: 'late-access', refreshToken: 'late-refresh' }));
     await pending;
-    expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', accessToken: 'other', user: { userId: 2 } });
+    expect(useAuthStore.getState()).toMatchObject({ status: 'unauthenticated', accessToken: null, refreshToken: null, user: null });
+    await expect(SecureStore.getItemAsync('cathori.auth.access-token')).resolves.toBeNull();
+    await expect(SecureStore.getItemAsync('cathori.auth.refresh-token')).resolves.toBeNull();
+    expect(transport.mock.calls.filter(([request]) => request.url === '/api/notices')).toHaveLength(1);
+  });
+  it.each(['성공', '실패'])('이전 세션의 재발급 %s은 새 회원을 변경하거나 이전 요청을 재시도하지 않는다', async (result) => {
+    await useAuthStore.getState().setAuth(member);
+    const started = deferred<InternalAxiosRequestConfig>();
+    const gate = deferred<ReturnType<typeof response>>();
+    transport.mockImplementation((config) => {
+      if (config.url === '/api/auth/reissue') { started.resolve(config); return gate.promise; }
+      return rejectStatus(config, 401);
+    });
+    const pending = apiClient.get('/api/notices').catch((e: unknown) => e);
+    const config = await started.promise;
+    await useAuthStore.getState().clearAuth();
+    await useAuthStore.getState().setAuth({ ...member, userId: 2, accessToken: 'other-access', refreshToken: 'other-refresh' });
+    if (result === '성공') {
+      gate.resolve(response(config, { accessToken: 'late-access', refreshToken: 'late-refresh' }));
+    } else {
+      gate.reject(new Error('이전 회원의 재발급 실패'));
+    }
+    await pending;
+    expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', accessToken: 'other-access', refreshToken: 'other-refresh', user: { userId: 2 } });
+    await expect(SecureStore.getItemAsync('cathori.auth.access-token')).resolves.toBe('other-access');
+    await expect(SecureStore.getItemAsync('cathori.auth.refresh-token')).resolves.toBe('other-refresh');
+    expect(transport.mock.calls.filter(([request]) => request.url === '/api/notices')).toHaveLength(1);
+    expect(transport.mock.calls.filter(([request]) => request.url === '/api/auth/reissue')).toHaveLength(1);
+    expect(router.replace).not.toHaveBeenCalled();
+  });
+  it('이전 회원 요청의 늦은 401은 새 회원의 토큰으로 재발급하거나 재시도하지 않는다', async () => {
+    await useAuthStore.getState().setAuth(member);
+    const started = deferred<void>();
+    const gate = deferred<void>();
+    transport.mockImplementation(async (config) => {
+      if (config.url === '/api/notices') {
+        started.resolve();
+        await gate.promise;
+      }
+      return rejectStatus(config, 401);
+    });
+    const pending = apiClient.get('/api/notices').catch((e: unknown) => e);
+    await started.promise;
+    await useAuthStore.getState().clearAuth();
+    await useAuthStore.getState().setAuth({ ...member, userId: 2, accessToken: 'other-access', refreshToken: 'other-refresh' });
+    gate.resolve();
+    await pending;
+    expect(transport).toHaveBeenCalledTimes(1);
+    expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', accessToken: 'other-access', refreshToken: 'other-refresh', user: { userId: 2 } });
+    await expect(SecureStore.getItemAsync('cathori.auth.access-token')).resolves.toBe('other-access');
+    await expect(SecureStore.getItemAsync('cathori.auth.refresh-token')).resolves.toBe('other-refresh');
     expect(router.replace).not.toHaveBeenCalled();
   });
 });

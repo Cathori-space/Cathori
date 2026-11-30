@@ -17,6 +17,7 @@
  * │ ⚙ 시스템 알림 설정              >       │
  * ├─ 기타 ──────────────────────────────────┤
  * │ 📱 버전 정보                    v0.1.0-beta   │
+ * │ 🔒 비밀번호 변경                  >       │
  * │ 🚪 로그아웃                             │
  * ├─────────────────────────────────────────┤
  * │ © 2026 가톨릭대학교 팀 회광반조. 모든 권리 보유. │
@@ -139,6 +140,11 @@ const checkNotificationPermission = async () => {
   /** 관심 공지 키워드 설정 화면 이동 */
   const handleKeywordSettings = () => {
     router.push('/settings/keywords' as never);
+  };
+
+  /** 비밀번호 변경 화면 이동 */
+  const handlePasswordChange = () => {
+    router.push('/settings/password' as never);
   };
 
   /** 1차 MVP 비활성 기능 이벤트들 (토스트) */
@@ -427,6 +433,19 @@ const checkNotificationPermission = async () => {
               </View>
               <Text style={styles.versionText}>v{APP_VERSION}</Text>
             </View>
+
+            {/* 비밀번호 변경 */}
+            <TouchableOpacity
+              style={[styles.settingsRow, styles.settingsRowBorder]}
+              onPress={handlePasswordChange}
+              activeOpacity={0.7}
+            >
+              <View style={styles.settingsRowLeft}>
+                <Feather name="lock" size={18} color={Colors.primary} />
+                <Text style={styles.settingsRowText}>비밀번호 변경</Text>
+              </View>
+              <Feather name="chevron-right" size={18} color={Colors.textSecondary} />
+            </TouchableOpacity>
 
             {/* 로그아웃 */}
             <TouchableOpacity

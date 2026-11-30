@@ -5,3 +5,4 @@
 export { useLogin } from './useLogin';
 export { useEmailVerification } from './useEmailVerification';
 export { useRegister } from './useRegister';
+export { usePasswordChange } from './usePasswordChange';

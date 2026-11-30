@@ -75,9 +75,13 @@ export interface RegisterResponse {
 
 // ─── 이메일 인증 ─────────────────────────────────────────────────────
 
+/** 인증 목적 — 생략하면 서버가 SIGNUP으로 처리한다 */
+export type VerificationPurpose = 'SIGNUP' | 'PASSWORD_RESET';
+
 /** 이메일 인증번호 발송 요청 */
 export interface EmailSendRequest {
   email: string;
+  purpose?: VerificationPurpose;
 }
 
 /** 이메일 인증번호 발송 응답 */
@@ -89,11 +93,14 @@ export interface EmailSendResponse {
 export interface EmailVerifyRequest {
   email: string;
   code: string;
+  purpose?: VerificationPurpose;
 }
 
 /** 이메일 인증번호 검증 응답 */
 export interface EmailVerifyResponse {
   email: string;
+  /** PASSWORD_RESET 인증일 때만 — 1회용 재설정 토큰(10분). 화면 상태에만 두고 저장·전달하지 않는다 */
+  resetToken?: string;
 }
 
 // ─── 비밀번호 변경·재설정 ─────────────────────────────────────────────
@@ -101,6 +108,12 @@ export interface EmailVerifyResponse {
 /** 비밀번호 변경 요청 — PATCH /api/users/me/password (성공 204, 모든 기기 로그아웃) */
 export interface ChangePasswordRequest {
   currentPassword: string;
+  newPassword: string;
+}
+
+/** 비밀번호 재설정 요청 — POST /api/auth/password/reset (성공 204, 모든 기기 로그아웃) */
+export interface PasswordResetRequest {
+  resetToken: string;
   newPassword: string;
 }
 

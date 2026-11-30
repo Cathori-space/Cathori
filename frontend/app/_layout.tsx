@@ -161,6 +161,15 @@ function AppNavigator() {
                             animation: 'slide_from_right',
                         }}
                     />
+
+                    {/* 인증 화면 — 비밀번호 찾기 */}
+                    <Stack.Screen
+                        name="password-reset"
+                        options={{
+                            headerShown: false,
+                            animation: 'slide_from_right',
+                        }}
+                    />
                 </Stack.Protected>
 
                 <Stack.Protected guard={status === 'authenticated'}>

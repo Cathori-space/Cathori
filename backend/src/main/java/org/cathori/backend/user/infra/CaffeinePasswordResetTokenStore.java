@@ -26,6 +26,8 @@ public class CaffeinePasswordResetTokenStore implements PasswordResetTokenStore 
 
     @Override
     public void save(String tokenHash, String email) {
+        // 키가 토큰 해시라 같은 이메일의 이전 토큰을 직접 지운다. 10분 안에 살아 있는 토큰은 적어서 전체를 훑어도 된다.
+        cache.asMap().values().removeIf(email::equals);
         cache.put(tokenHash, email);
     }
 

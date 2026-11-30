@@ -48,6 +48,7 @@ type EmailVerificationErrorCode =
   | 'USER_VERIFY_CODE_EXPIRED'
   | 'USER_INVALID_VERIFY_CODE'
   | 'USER_VERIFY_ATTEMPTS_EXCEEDED'
+  | 'USER_NOT_FOUND'
   | 'UNKNOWN';
 
 /** 에러 메시지 매핑 */
@@ -62,6 +63,8 @@ const ERROR_MESSAGES: Record<EmailVerificationErrorCode, string> = {
   USER_VERIFY_CODE_EXPIRED: '인증번호가 만료되었습니다. 재발송해주세요.',
   USER_INVALID_VERIFY_CODE: '인증번호가 올바르지 않습니다.',
   USER_VERIFY_ATTEMPTS_EXCEEDED: '인증번호를 5회 잘못 입력했어요. 인증번호를 다시 받아 주세요.',
+  // 비밀번호 찾기 발송 — 가입되지 않은 이메일이면 메일을 보내지 않는다 (비밀번호 ADR D5)
+  USER_NOT_FOUND: '가입되지 않은 이메일이에요.',
   UNKNOWN: '인증 중 오류가 발생했습니다.',
 };
 

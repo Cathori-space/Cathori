@@ -17,6 +17,7 @@ public enum UserErrorCode implements ErrorCode {
     USER_INVALID_PASSWORD(HttpStatus.UNAUTHORIZED, "USER_INVALID_PASSWORD", "비밀번호가 올바르지 않습니다"),
     // 로그인 상태의 요청이라 401이 아니라 400 — 401이면 앱 인터셉터가 재발급·로그아웃을 시도한다.
     USER_CURRENT_PASSWORD_MISMATCH(HttpStatus.BAD_REQUEST, "USER_CURRENT_PASSWORD_MISMATCH", "현재 비밀번호가 일치하지 않아요"),
+    USER_RESET_TOKEN_INVALID(HttpStatus.BAD_REQUEST, "USER_RESET_TOKEN_INVALID", "인증 시간이 만료됐어요. 처음부터 다시 진행해 주세요"),
     USER_PASSWORD_SAME_AS_CURRENT(HttpStatus.BAD_REQUEST, "USER_PASSWORD_SAME_AS_CURRENT", "현재 비밀번호와 다른 비밀번호를 입력해 주세요"),
     REFRESH_TOKEN_INVALID(HttpStatus.UNAUTHORIZED, "REFRESH_TOKEN_INVALID", "유효하지 않거나 만료된 리프레시 토큰입니다");
 

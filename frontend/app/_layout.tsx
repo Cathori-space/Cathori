@@ -46,10 +46,13 @@ function useProtectedRoute() {
   const router = useRouter();
 
   useEffect(() => {
-    // 현재 경로가 인증 화면(login/register)인지 확인
+    // 현재 경로가 인증 화면(login/register/password-reset)인지 확인 — 비로그인으로 열리는 화면들
     // Expo Router typed routes 캐시 갱신 전까지 string 캐스팅 필요
     const currentSegment = segments[0] as string;
-    const inAuthGroup = currentSegment === 'login' || currentSegment === 'register';
+    const inAuthGroup =
+      currentSegment === 'login' ||
+      currentSegment === 'register' ||
+      currentSegment === 'password-reset';
 
     if (!accessToken && !inAuthGroup) {
       // 토큰 없음 + 인증 화면 밖 → 로그인으로
@@ -158,6 +161,11 @@ function AppNavigator() {
         {/* 인증 화면 — 회원가입 */}
         <Stack.Screen
           name="register"
+          options={{ headerShown: false, animation: 'slide_from_right' }}
+        />
+        {/* 인증 화면 — 비밀번호 찾기 */}
+        <Stack.Screen
+          name="password-reset"
           options={{ headerShown: false, animation: 'slide_from_right' }}
         />
         {/* 설정 — 관심 키워드 화면 */}

@@ -165,6 +165,11 @@ function AppNavigator() {
           name="settings/keywords"
           options={{ headerShown: false, animation: 'slide_from_right' }}
         />
+        {/* 설정 — 비밀번호 변경 화면 */}
+        <Stack.Screen
+          name="settings/password"
+          options={{ headerShown: false, animation: 'slide_from_right' }}
+        />
       </Stack>
       {/* Android only: 상태바 스타일 */}
       <StatusBar style="light" backgroundColor="transparent" translucent />

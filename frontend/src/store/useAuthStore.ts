@@ -1,3 +1,7 @@
+/**
+ * 토큰은 SecureStore에, 사용자 정보·태그만 AsyncStorage에 영속화한다.
+ * 로그인·로그아웃·게스트 진입은 세션을 바꾸고, 토큰 재발급은 현재 세션을 유지한다.
+ */
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
@@ -32,6 +36,7 @@ const EMPTY_AUTH = { accessToken: null, refreshToken: null, user: null, tags: []
 let storageTask: Promise<unknown> = Promise.resolve();
 function enqueueStorage<T>(task: () => Promise<T>): Promise<T> {
   const next = storageTask.then(task);
+  // 실패해도 후속 작업은 이어가고, 반환하는 next로 호출자에게 오류를 전달한다.
   storageTask = next.catch(() => {});
   return next;
 }
@@ -58,17 +63,22 @@ export const useAuthStore = create<AuthState>()(
         set({ ...EMPTY_AUTH, status: 'initializing', sessionId: id });
         try {
           await enqueueStorage(async () => {
+            // 대기 중 세션이 바뀌면 이전 로그인 결과를 저장하지 않는다.
             assertCurrentSession(id);
             await saveTokens(response);
           });
+          // 저장 중 로그아웃한 세션을 다시 인증하지 않는다.
           assertCurrentSession(id);
           set({
             status: 'authenticated',
             accessToken: response.accessToken,
             refreshToken: response.refreshToken,
             user: {
-              userId: response.userId, email: response.email, major: response.major,
-              secondMajor: response.secondMajor, grade: response.grade,
+              userId: response.userId,
+              email: response.email,
+              major: response.major,
+              secondMajor: response.secondMajor,
+              grade: response.grade,
               enrollmentStatus: response.enrollmentStatus,
             },
             tags: response.tags,
@@ -91,6 +101,7 @@ export const useAuthStore = create<AuthState>()(
 
       clearAuth: async () => {
         const id = resetSession();
+        // 저장소 삭제가 실패해도 회원 기능을 이용하지 못하도록 메모리 인증을 먼저 종료한다.
         set({ ...EMPTY_AUTH, status: 'unauthenticated', sessionId: id });
         return enqueueStorage(clearTokens);
       },

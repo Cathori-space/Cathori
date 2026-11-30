@@ -1,13 +1,26 @@
-import { create, isAxiosError, CanceledError, type InternalAxiosRequestConfig } from 'axios';
+import {
+  create,
+  isAxiosError,
+  CanceledError,
+  type InternalAxiosRequestConfig,
+} from 'axios';
 import { router } from 'expo-router';
 
 import { API_BASE_URL, API_TIMEOUT } from '@/src/constants/api';
 import { refreshSession } from '@/src/services/authRefresh';
-import { assertCurrentSession, getSessionId, installRequestCancellation, isCurrentSession } from '@/src/services/session';
+import {
+  assertCurrentSession,
+  getSessionId,
+  installRequestCancellation,
+  isCurrentSession,
+} from '@/src/services/session';
 import { useAuthStore } from '@/src/store/useAuthStore';
 
 const PUBLIC_AUTH_ENDPOINTS = new Set([
-  '/api/auth/login', '/api/auth/register', '/api/auth/email/send', '/api/auth/email/verify',
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/email/send',
+  '/api/auth/email/verify',
 ]);
 
 type MemberRequestConfig = InternalAxiosRequestConfig & {
@@ -16,7 +29,8 @@ type MemberRequestConfig = InternalAxiosRequestConfig & {
 };
 
 const apiClient = create({
-  baseURL: API_BASE_URL, timeout: API_TIMEOUT,
+  baseURL: API_BASE_URL,
+  timeout: API_TIMEOUT,
   headers: { 'Content-Type': 'application/json' },
 });
 
@@ -53,34 +67,43 @@ async function expireSession(id: number) {
   }
 }
 
-apiClient.interceptors.response.use((response) => {
-  // 태그 새로고침처럼 응답을 직접 상태에 반영하는 회원 호출부를 보호한다.
-  const config = response.config as MemberRequestConfig;
-  if (config.sessionId !== undefined) assertCurrentSession(config.sessionId);
-  return response;
-}, async (error) => {
-  if (!isAxiosError(error) || error.response?.status !== 401) throw error;
-  const original = error.config as MemberRequestConfig | undefined;
-  if (!original || PUBLIC_AUTH_ENDPOINTS.has(original.url ?? '')) throw error;
-  // 세션을 식별할 수 없는 요청을 현재 회원의 토큰으로 재발급하지 않는다.
-  const id = original.sessionId;
-  if (id === undefined) throw error;
-  assertCurrentSession(id);
-  const { status, accessToken, refreshToken } = useAuthStore.getState();
-  if (status !== 'authenticated' || !accessToken) throw error;
-  if (original._retry || !refreshToken) {
-    await expireSession(id);
-    throw error;
-  }
-  original._retry = true;
-  try {
-    const token = await refreshSession(id, refreshToken, (tokens) => useAuthStore.getState().setTokens(tokens, id));
-    original.headers.Authorization = `Bearer ${token}`;
-    return apiClient(original);
-  } catch (refreshError) {
-    await expireSession(id);
-    throw refreshError;
-  }
-});
+apiClient.interceptors.response.use(
+  (response) => {
+    // 태그 새로고침처럼 응답을 직접 상태에 반영하는 회원 호출부를 보호한다.
+    const config = response.config as MemberRequestConfig;
+    if (config.sessionId !== undefined) assertCurrentSession(config.sessionId);
+    return response;
+  },
+  async (error) => {
+    if (!isAxiosError(error) || error.response?.status !== 401) throw error;
+    const original = error.config as MemberRequestConfig | undefined;
+    if (!original || PUBLIC_AUTH_ENDPOINTS.has(original.url ?? '')) throw error;
+
+    // 세션을 식별할 수 없는 요청을 현재 회원의 토큰으로 재발급하지 않는다.
+    const id = original.sessionId;
+    if (id === undefined) throw error;
+    assertCurrentSession(id);
+    const { status, accessToken, refreshToken } = useAuthStore.getState();
+    if (status !== 'authenticated' || !accessToken) throw error;
+
+    if (original._retry || !refreshToken) {
+      await expireSession(id);
+      throw error;
+    }
+    original._retry = true;
+    try {
+      const token = await refreshSession(
+        id,
+        refreshToken,
+        (tokens) => useAuthStore.getState().setTokens(tokens, id),
+      );
+      original.headers.Authorization = `Bearer ${token}`;
+      return apiClient(original);
+    } catch (refreshError) {
+      await expireSession(id);
+      throw refreshError;
+    }
+  },
+);
 
 export default apiClient;

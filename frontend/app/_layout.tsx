@@ -12,7 +12,7 @@ import { useReviewSessionTimer } from '@/src/features/reviews';
 import { queryClient } from '@/src/lib/queryClient';
 import { useAuthStore } from '@/src/store/useAuthStore';
 
-// SplashScreen을 수동 제어 — rehydrate 완료 전까지 유지
+// 인증 정보 복원이 끝날 때까지 스플래시를 유지한다.
 SplashScreen.preventAutoHideAsync();
 
 // 뒤로 가기 시, 탭으로 이동되도록 설정
@@ -69,11 +69,11 @@ export default function RootLayout() {
         });
     };
 
-    // Zustand persist rehydrate 완료 대기
-    // useAuthStore.persist.onFinishHydration은 이미 hydrate 되었으면 즉시 호출 (휴대폰에서 영구 저장소에서 토큰 데이터 불러오게 되었을 때 호출)
+    // persist 복원이 인증 초기화 결과를 덮어쓰지 않도록,
+    // 사용자 정보·태그 복원이 끝난 뒤 SecureStore 토큰을 읽는다.
     const unsubscribe = useAuthStore.persist.onFinishHydration(initialize);
 
-    // 이미 rehydrate가 완료된 경우를 대비
+    // 이미 복원됐다면 완료 이벤트를 기다리지 않고 인증 초기화를 시작한다.
     if (useAuthStore.persist.hasHydrated()) {
       initialize();
     }
@@ -83,12 +83,11 @@ export default function RootLayout() {
 
   useEffect(() => {
     if (isRehydrated) {
-      // rehydrate 완료 후 스플래시 해제
       SplashScreen.hideAsync();
     }
   }, [isRehydrated]);
 
-  // rehydrate 전에는 아무것도 렌더링하지 않음 (SplashScreen이 유지됨)
+  // 인증 복원 전에 화면이 먼저 노출되지 않도록 한다.
   if (!isRehydrated) {
     return null;
   }

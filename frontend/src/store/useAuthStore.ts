@@ -6,7 +6,6 @@ import { queryClient } from '@/src/lib/queryClient';
 import { assertCurrentSession, getSessionId, rotateSession } from '@/src/services/session';
 import { clearTokens, getTokens, saveTokens } from '@/src/services/tokenStorage';
 import { useMembershipPromptStore } from '@/src/store/useMembershipPromptStore';
-import { useNoticeFilterStore } from '@/src/store/useNoticeFilterStore';
 import { useSearchHistoryStore } from '@/src/store/useSearchHistoryStore';
 import type { AuthUser, LoginResponse, ReissueResponse, UserTag } from '@/src/types/auth';
 
@@ -42,7 +41,6 @@ function resetSession() {
   void queryClient.cancelQueries();
   queryClient.clear();
   useMembershipPromptStore.getState().close();
-  useNoticeFilterStore.setState({ selectedCategory: null, selectedTag: null });
   useSearchHistoryStore.getState().clearAll();
   return id;
 }

@@ -33,17 +33,17 @@ describe('명시적 인증 상태와 저장소', () => {
     await useAuthStore.getState().enterGuest();
     expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', accessToken: 'saved-access', refreshToken: 'saved-refresh' });
   });
-  it('게스트에서 로그인하면 캐시·필터·검색 기록을 제거한다', async () => {
+  it('게스트에서 로그인하면 필터 선택은 유지하고 캐시·검색 기록을 제거한다', async () => {
     await useAuthStore.getState().enterGuest();
     const id = getSessionId();
     queryClient.setQueryData(['notices', null, null], { guest: true });
     queryClient.setQueryData(['notice', '213'], publicNotice);
-    useNoticeFilterStore.setState({ selectedCategory: '장학', selectedTag: '이전 태그' });
+    useNoticeFilterStore.setState({ selectedCategory: '장학', selectedTag: member.tags[0].tagName });
     useSearchHistoryStore.getState().addEntry('이전 검색');
     await useAuthStore.getState().setAuth(member, id);
     expect(useAuthStore.getState()).toMatchObject({ status: 'authenticated', accessToken: 'access', tags: member.tags });
     expect(queryClient.getQueryCache().getAll()).toHaveLength(0);
-    expect(useNoticeFilterStore.getState()).toMatchObject({ selectedCategory: null, selectedTag: null });
+    expect(useNoticeFilterStore.getState()).toMatchObject({ selectedCategory: '장학', selectedTag: member.tags[0].tagName });
     expect(useSearchHistoryStore.getState().history).toEqual([]);
     expect(SecureStore.setItemAsync).toHaveBeenCalled();
   });

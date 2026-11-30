@@ -7,6 +7,7 @@
  *   POST /api/auth/email/send    — 이메일 인증번호 발송
  *   POST /api/auth/email/verify  — 이메일 인증번호 검증
  *   POST /api/auth/logout        — 서버에 저장된 refresh token 폐기
+ *   PATCH /api/users/me/password — 비밀번호 변경 (204, 모든 기기 로그아웃)
  *
  * 주의:
  *   - logout을 제외한 인증 API는 공개 엔드포인트 (JWT 불필요)
@@ -16,6 +17,7 @@
 
 import apiClient from '@/src/services/api';
 import type {
+  ChangePasswordRequest,
   EmailSendRequest,
   EmailSendResponse,
   EmailVerifyRequest,
@@ -79,6 +81,13 @@ export async function verifyEmail(
  */
 export async function logout(): Promise<void> {
   await apiClient.post('/api/auth/logout');
+}
+
+/**
+ * 비밀번호 변경 — 성공하면 서버가 refresh token을 전부 지운다. 앱은 로컬 인증을 지우고 로그인 화면으로 보낸다
+ */
+export async function changePassword(req: ChangePasswordRequest): Promise<void> {
+  await apiClient.patch('/api/users/me/password', req);
 }
 
 /**

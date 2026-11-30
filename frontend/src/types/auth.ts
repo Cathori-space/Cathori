@@ -96,6 +96,14 @@ export interface EmailVerifyResponse {
   email: string;
 }
 
+// ─── 비밀번호 변경·재설정 ─────────────────────────────────────────────
+
+/** 비밀번호 변경 요청 — PATCH /api/users/me/password (성공 204, 모든 기기 로그아웃) */
+export interface ChangePasswordRequest {
+  currentPassword: string;
+  newPassword: string;
+}
+
 // ─── 인증 스토어용 사용자 정보 ────────────────────────────────────────
 
 /**

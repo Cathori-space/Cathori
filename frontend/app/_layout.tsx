@@ -172,6 +172,15 @@ function AppNavigator() {
                             animation: 'slide_from_right',
                         }}
                     />
+
+                    {/* 설정 — 비밀번호 변경 화면 */}
+                    <Stack.Screen
+                        name="settings/password"
+                        options={{
+                            headerShown: false,
+                            animation: 'slide_from_right',
+                        }}
+                    />
                 </Stack.Protected>
             </Stack>
 

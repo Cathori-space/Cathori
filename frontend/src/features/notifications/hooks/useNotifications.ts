@@ -117,7 +117,6 @@ export function useMarkNotificationRead() {
   return useMutation({
     mutationFn: (id: number) => {
       assertCurrentSession(hookSessionId);
-      requireMember();
       return markNotificationRead(id);
     },
 
@@ -157,8 +156,7 @@ export function useMarkNotificationRead() {
       });
     },
 
-    onSettled: (_data, _error, _id, context) => {
-      if (!context || !isCurrentSession(context.sessionId)) return;
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });
@@ -209,7 +207,6 @@ export function useDeleteNotification() {
   return useMutation({
     mutationFn: (id: number) => {
       assertCurrentSession(hookSessionId);
-      requireMember();
       return deleteNotification(id);
     },
 
@@ -249,8 +246,7 @@ export function useDeleteNotification() {
       });
     },
 
-    onSettled: (_data, _error, _id, context) => {
-      if (!context || !isCurrentSession(context.sessionId)) return;
+    onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ['notifications'] });
     },
   });

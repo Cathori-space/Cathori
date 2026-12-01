@@ -41,7 +41,6 @@ export function useCreateTag() {
   return useMutation({
     mutationFn: (name: string) => {
       assertCurrentSession(hookSessionId);
-      requireMember();
       return createTag(name);
     },
 
@@ -60,8 +59,7 @@ export function useCreateTag() {
       return { sessionId, previousTags };
     },
 
-    onSuccess: (data, _name, context) => {
-      if (!context || !isCurrentSession(context.sessionId)) return;
+    onSuccess: (data) => {
       // 서버 응답의 진짜 tagId로 교체
       const currentTags = useAuthStore.getState().tags;
       const updatedTags = currentTags.map((tag) =>
@@ -97,7 +95,6 @@ export function useDeleteTag() {
   return useMutation({
     mutationFn: (id: number) => {
       assertCurrentSession(hookSessionId);
-      requireMember();
       return deleteTag(id);
     },
 

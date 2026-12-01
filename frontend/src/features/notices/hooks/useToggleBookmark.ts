@@ -76,7 +76,6 @@ export function useToggleBookmark() {
   const mutation = useMutation({
     mutationFn: (noticeId: string) => {
       assertCurrentSession(hookSessionId);
-      requireMember();
       return toggleBookmark(noticeId);
     },
 

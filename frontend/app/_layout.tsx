@@ -1,8 +1,8 @@
 import { QueryClientProvider } from '@tanstack/react-query';
-import { Stack, useRouter, useSegments } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import 'react-native-reanimated';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -21,29 +21,18 @@ export const unstable_settings = {
     anchor: '(tabs)',
 };
 
-/**
- * 인증 상태 기반 라우팅 가드
- *
- * 게스트는 공개 화면과 인증 화면을 이용하고,
- * 회원 인증이 종료되면 로그인 화면으로 이동한다.
- */
-function useProtectedRoute() {
+/** 로그인 완료 후 홈으로 이동하고, 화면 접근과 인증 화면 이력 정리는 Stack.Protected에 맡긴다. */
+function useAuthNavigation() {
     const status = useAuthStore((state) => state.status);
-    const segments = useSegments();
+    const previousStatus = useRef(status);
     const router = useRouter();
 
     useEffect(() => {
-        // Expo Router typed routes 캐시 갱신 전까지 string 캐스팅 필요
-        const currentSegment = segments[0] as string;
-        const inAuthGroup =
-            currentSegment === 'login' || currentSegment === 'register';
-
-        if (status === 'unauthenticated' && !inAuthGroup) {
-            router.replace('/login' as never);
-        } else if (status === 'authenticated' && inAuthGroup) {
-            router.replace('/(tabs)');
-        }
-    }, [status, segments, router]);
+        const loggedIn = previousStatus.current !== 'authenticated' && status === 'authenticated';
+        previousStatus.current = status;
+        // 저장된 인증으로 앱을 시작할 때는 기존 딥링크를 유지한다.
+        if (loggedIn) router.dismissTo('/(tabs)');
+    }, [status, router]);
 }
 
 export default function RootLayout() {
@@ -94,15 +83,12 @@ export default function RootLayout() {
 }
 
 function RootLayoutNav() {
-    const sessionId = useAuthStore((state) => state.sessionId);
-
     // 화면과 인증 스토어가 같은 QueryClient를 사용한다.
-    // 세션이 바뀌면 내비게이터를 다시 생성한다.
     return (
         <GestureHandlerRootView style={{ flex: 1 }}>
             <SafeAreaProvider>
                 <QueryClientProvider client={queryClient}>
-                    <AppNavigator key={sessionId} />
+                    <AppNavigator />
                 </QueryClientProvider>
             </SafeAreaProvider>
         </GestureHandlerRootView>
@@ -112,7 +98,7 @@ function RootLayoutNav() {
 function AppNavigator() {
     const status = useAuthStore((state) => state.status);
 
-    useProtectedRoute();
+    useAuthNavigation();
     useReviewSessionTimer();
     usePushNotifications();
 
@@ -157,23 +143,25 @@ function AppNavigator() {
                     />
                 </Stack.Protected>
 
-                {/* 인증 화면 — 로그인 */}
-                <Stack.Screen
-                    name="login"
-                    options={{
-                        headerShown: false,
-                        animation: 'fade',
-                    }}
-                />
+                <Stack.Protected guard={status !== 'authenticated'}>
+                    {/* 인증 화면 — 로그인 */}
+                    <Stack.Screen
+                        name="login"
+                        options={{
+                            headerShown: false,
+                            animation: 'fade',
+                        }}
+                    />
 
-                {/* 인증 화면 — 회원가입 */}
-                <Stack.Screen
-                    name="register"
-                    options={{
-                        headerShown: false,
-                        animation: 'slide_from_right',
-                    }}
-                />
+                    {/* 인증 화면 — 회원가입 */}
+                    <Stack.Screen
+                        name="register"
+                        options={{
+                            headerShown: false,
+                            animation: 'slide_from_right',
+                        }}
+                    />
+                </Stack.Protected>
 
                 <Stack.Protected guard={status === 'authenticated'}>
                     {/* 설정 — 관심 키워드 화면 */}

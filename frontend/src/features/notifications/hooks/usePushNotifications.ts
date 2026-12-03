@@ -27,15 +27,15 @@ export function usePushNotifications() {
   const status = useAuthStore((s) => s.status);
   const sessionId = useAuthStore((s) => s.sessionId);
 
-  const registeredRef = useRef<number | null>(null); // 등록여부 확인 플래그
+  const registrationAttemptSessionRef = useRef<number | null>(null); // 등록 절차를 시작한 세션
   // 1) 로그인 직후 디바이스 토큰 등록
   useEffect(() => {
     if (status !== 'authenticated' || !accessToken) {
-      registeredRef.current = null; // 로그아웃 → 재로그인 시 재등록 가능하도록 리셋
+      registrationAttemptSessionRef.current = null; // 로그아웃 → 재로그인 시 재등록 가능하도록 리셋
       return;
     }
-    if (registeredRef.current === sessionId) return;
-    registeredRef.current = sessionId;
+    if (registrationAttemptSessionRef.current === sessionId) return;
+    registrationAttemptSessionRef.current = sessionId;
     const canHandle = () => isCurrentSession(sessionId) && useAuthStore.getState().status === 'authenticated';
 
     (async () => {
@@ -49,7 +49,7 @@ export function usePushNotifications() {
         await registerDeviceToken(token);
       } catch {
         // 토큰 등록 실패해도 앱 흐름은 진행. 다음 accessToken 변화에서 재시도.
-        if (canHandle()) registeredRef.current = null;
+        if (canHandle()) registrationAttemptSessionRef.current = null;
       }
     })();
   }, [accessToken, sessionId, status]);

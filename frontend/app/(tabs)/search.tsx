@@ -136,8 +136,8 @@ export default function SearchScreen() {
         />
       </View>
 
-      {debouncedQuery.trim().length > 100 && <Text style={styles.errorText}>검색어는 100자 이내로 입력해주세요.</Text>}
-      {/* ─── 쿼리 비어있음 ─────────────────────────── */}
+      {trimmed.length > 100 && <Text style={styles.errorText}>검색어는 100자 이내로 입력해주세요.</Text>}
+      {/* 검색어가 비어 있거나 100자를 초과한 경우 */}
       {!isSearching &&
         (history.length > 0 ? (
           <SearchHistoryList

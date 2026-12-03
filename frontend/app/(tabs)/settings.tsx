@@ -203,10 +203,10 @@ const checkNotificationPermission = async () => {
   };
 
   const finishLocalLogout = async () => {
-    const ending = clearAuth();
+    const clearAuthPromise = clearAuth();
     const endingSessionId = getSessionId();
     try {
-      await ending;
+      await clearAuthPromise;
     } catch {
       console.warn('[auth] 로컬 토큰 삭제를 완료하지 못했습니다.');
     } finally {

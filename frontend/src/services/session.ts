@@ -22,8 +22,10 @@ type CancellationConfig = InternalAxiosRequestConfig & {
   releaseSessionSignal?: () => void;
 };
 
-export function installRequestCancellation(client: AxiosInstance) {
+export function installRequestCancellation(client: AxiosInstance, endpoints: ReadonlySet<string>) {
   client.interceptors.request.use((config: CancellationConfig) => {
+    if (!endpoints.has(config.url ?? '')) return config;
+
     // 재시도에서도 이미 결합한 신호가 아닌 최초 호출자의 취소 신호를 유지한다.
     if (!config.releaseSessionSignal) {
       config.requestSignal = config.signal;

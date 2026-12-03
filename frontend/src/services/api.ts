@@ -56,7 +56,7 @@ apiClient.interceptors.request.use((config: MemberRequestConfig) => {
   return config;
 });
 // 요청 인터셉터는 역순, 응답 인터셉터는 등록순으로 실행된다.
-installRequestCancellation(apiClient);
+installRequestCancellation(apiClient, PUBLIC_AUTH_ENDPOINTS);
 
 async function expireSession(id: number) {
   if (!isCurrentSession(id)) return;

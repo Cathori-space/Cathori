@@ -54,7 +54,7 @@ export async function requestNotificationPermission(): Promise<boolean> {
   if (existing === 'granted') return true;
 
   const { status } = await Notifications.requestPermissionsAsync();
-  return isCurrentSession(sessionId) && useAuthStore.getState().status === 'authenticated' && status === 'granted';
+  return status === 'granted';
 }
 
 /**

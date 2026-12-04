@@ -11,19 +11,23 @@ import org.cathori.backend.user.application.email.VerifiedEmailStore;
 import org.cathori.backend.user.api.dto.LoginRequest;
 import org.cathori.backend.user.api.dto.RegisterRequest;
 import org.cathori.backend.user.api.dto.ReissueRequest;
+import org.cathori.backend.user.api.dto.UpdateDeviceTokenRequest;
 import org.cathori.backend.user.infra.UserJpaRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -39,6 +43,7 @@ class AuthIntegrationTest extends IntegrationTestBase {
     @Autowired SendRateLimiter sendRateLimiter;
     @Autowired UserJpaRepository userJpaRepository;
     @Autowired JwtUtil jwtUtil;
+    @Autowired JdbcTemplate jdbc;
     @MockitoBean
     NotificationPort notificationPort;
 
@@ -173,8 +178,8 @@ class AuthIntegrationTest extends IntegrationTestBase {
     @DisplayName("A-9: DB에 저장되지 않은 refreshToken으로 재발급 시도 시 401 REFRESH_TOKEN_INVALID 반환")
     void reissue_rejectsUnknownRefreshToken() throws Exception {
         createVerifiedUser(EMAIL, PASSWORD);
-        var user = userJpaRepository.findByEmail(EMAIL).orElseThrow();
-        String unstoredRefreshToken = jwtUtil.generateRefreshToken(user.getId(), user.getSessionVersion());
+        Long userId = userJpaRepository.findByEmail(EMAIL).orElseThrow().getId();
+        String unstoredRefreshToken = jwtUtil.generateRefreshToken(userId);
 
         mockMvc.perform(post("/api/auth/reissue")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -184,22 +189,84 @@ class AuthIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("A-10: 로그아웃 시 204를 반환하고 기존 refreshToken을 폐기")
+    @DisplayName("A-10: 선행 토큰 반납 없이 로그아웃하면 FCM과 Refresh Token을 함께 삭제")
     void logout_success() throws Exception {
         createVerifiedUser(EMAIL, PASSWORD);
         MvcResult loginResult = login();
         String accessToken = extractField(loginResult, "accessToken");
         String refreshToken = extractField(loginResult, "refreshToken");
+        Long userId = userJpaRepository.findByEmail(EMAIL).orElseThrow().getId();
+
+        mockMvc.perform(put("/api/users/device-token")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new UpdateDeviceTokenRequest("registered-device"))))
+                .andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT device_token FROM users WHERE id = ?", String.class, userId))
+                .isEqualTo("registered-device");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE user_id = ?", Integer.class, userId))
+                .isEqualTo(1);
 
         mockMvc.perform(post("/api/auth/logout")
                         .header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isNoContent());
+
+        assertThat(jdbc.queryForObject("SELECT device_token FROM users WHERE id = ?", String.class, userId)).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE user_id = ?", Integer.class, userId))
+                .isZero();
 
         mockMvc.perform(post("/api/auth/reissue")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ReissueRequest(refreshToken))))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("REFRESH_TOKEN_INVALID"));
+    }
+
+    @Test
+    @DisplayName("Refresh Token 삭제 실패 시 FCM 토큰도 함께 롤백")
+    void logout_rollsBackDeviceTokenWhenRefreshDeletionFails() throws Exception {
+        createVerifiedUser(EMAIL, PASSWORD);
+        String accessToken = extractField(login(), "accessToken");
+        Long userId = userJpaRepository.findByEmail(EMAIL).orElseThrow().getId();
+
+        mockMvc.perform(put("/api/users/device-token")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new UpdateDeviceTokenRequest("registered-device"))))
+                .andExpect(status().isNoContent());
+        String refreshHash = jdbc.queryForObject("SELECT token FROM refresh_tokens WHERE user_id = ?", String.class, userId);
+
+        try {
+            jdbc.execute("""
+                    CREATE FUNCTION reject_test_refresh_deletion() RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN
+                        IF OLD.user_id = %d THEN
+                            RAISE EXCEPTION 'synthetic logout failure';
+                        END IF;
+                        RETURN OLD;
+                    END;
+                    $$
+                    """.formatted(userId));
+            jdbc.execute("""
+                    CREATE TRIGGER reject_test_refresh_deletion BEFORE DELETE ON refresh_tokens
+                    FOR EACH ROW EXECUTE FUNCTION reject_test_refresh_deletion()
+                    """);
+
+            mockMvc.perform(post("/api/auth/logout")
+                            .header("Authorization", "Bearer " + accessToken))
+                    .andExpect(status().isInternalServerError());
+
+            assertThat(jdbc.queryForObject("SELECT device_token FROM users WHERE id = ?", String.class, userId))
+                    .isEqualTo("registered-device");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE user_id = ?", Integer.class, userId))
+                    .isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT token FROM refresh_tokens WHERE user_id = ?", String.class, userId))
+                    .isEqualTo(refreshHash);
+        } finally {
+            jdbc.execute("DROP TRIGGER IF EXISTS reject_test_refresh_deletion ON refresh_tokens");
+            jdbc.execute("DROP FUNCTION IF EXISTS reject_test_refresh_deletion()");
+            jdbc.update("DELETE FROM refresh_tokens WHERE user_id = ?", userId);
+        }
     }
 
     @Test

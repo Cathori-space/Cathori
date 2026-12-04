@@ -24,6 +24,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -33,6 +34,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @DisplayName("User integration test")
@@ -98,6 +100,24 @@ class UserIntegrationTest extends IntegrationTestBase {
         assertThat(refreshTokenJpaRepository.findAll())
                 .noneMatch(refreshToken -> refreshToken.getUserId().equals(userId));
         assertThat(noticeRepository.findById(notice.getId())).isPresent();
+    }
+
+    @Test
+    @DisplayName("토큰 반납이 완료되면 DB의 FCM 토큰이 삭제됨")
+    void clearDeviceToken_persistsDeletion() throws Exception {
+        mockMvc.perform(put("/api/users/device-token")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"deviceToken\":\"registered-device\"}"))
+                .andExpect(status().isNoContent());
+        assertThat(userJpaRepository.findById(userId).orElseThrow().getDeviceToken())
+                .isEqualTo("registered-device");
+
+        mockMvc.perform(delete("/api/users/device-token")
+                        .header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isNoContent());
+
+        assertThat(userJpaRepository.findById(userId).orElseThrow().getDeviceToken()).isNull();
     }
 
     private Notice saveNotice() {

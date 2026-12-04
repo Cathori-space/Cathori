@@ -129,6 +129,7 @@ public class AuthService {
 
     @Transactional
     public void logout(Long userId) {
+        userService.clearDeviceToken(userId);
         refreshTokenRepository.deleteByUserId(userId);
     }
 }

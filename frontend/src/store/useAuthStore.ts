@@ -7,6 +7,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { queryClient } from '@/src/lib/queryClient';
+import { getGuestSelection, saveGuestSelection } from '@/src/services/guestSelectionStorage';
 import { assertCurrentSession, getSessionId, rotateSession } from '@/src/services/session';
 import { clearTokens, getTokens, saveTokens } from '@/src/services/tokenStorage';
 import { useMembershipPromptStore } from '@/src/store/useMembershipPromptStore';
@@ -112,7 +113,10 @@ export const useAuthStore = create<AuthState>()(
         const id = resetSession();
         set({ ...EMPTY_AUTH, status: 'initializing', sessionId: id });
         try {
-          await enqueueStorage(clearTokens);
+          await enqueueStorage(async () => {
+            await clearTokens();
+            await saveGuestSelection();
+          });
           assertCurrentSession(id);
           set({ status: 'guest' });
         } catch (error) {
@@ -124,11 +128,14 @@ export const useAuthStore = create<AuthState>()(
       initializeAuth: async () => {
         const id = getSessionId();
         try {
-          const tokens = await enqueueStorage(getTokens);
+          const restored = await enqueueStorage(async () => {
+            const tokens = await getTokens();
+            if (tokens) return { ...tokens, status: 'authenticated' as const };
+            const guestSelected = await getGuestSelection();
+            return { ...EMPTY_AUTH, status: guestSelected ? 'guest' as const : 'unauthenticated' as const };
+          });
           assertCurrentSession(id);
-          set(tokens
-            ? { ...tokens, status: 'authenticated' }
-            : { ...EMPTY_AUTH, status: 'unauthenticated' });
+          set(restored);
         } catch (error) {
           if (getSessionId() === id) set({ ...EMPTY_AUTH, status: 'unauthenticated' });
           throw error;

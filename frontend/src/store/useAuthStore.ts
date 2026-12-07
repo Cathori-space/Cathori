@@ -7,7 +7,7 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { queryClient } from '@/src/lib/queryClient';
-import { getGuestSelection, saveGuestSelection } from '@/src/services/guestSelectionStorage';
+import { clearGuestSelection, getGuestSelection, saveGuestSelection } from '@/src/services/guestSelectionStorage';
 import { assertCurrentSession, getSessionId, rotateSession } from '@/src/services/session';
 import { clearTokens, getTokens, saveTokens } from '@/src/services/tokenStorage';
 import { useMembershipPromptStore } from '@/src/store/useMembershipPromptStore';
@@ -66,6 +66,7 @@ export const useAuthStore = create<AuthState>()(
           await enqueueStorage(async () => {
             // 대기 중 세션이 바뀌면 이전 로그인 결과를 저장하지 않는다.
             assertCurrentSession(id);
+            await clearGuestSelection();
             await saveTokens(response);
           });
           // 저장 중 로그아웃한 세션을 다시 인증하지 않는다.
@@ -104,7 +105,13 @@ export const useAuthStore = create<AuthState>()(
         const id = resetSession();
         // 저장소 삭제가 실패해도 회원 기능을 이용하지 못하도록 메모리 인증을 먼저 종료한다.
         set({ ...EMPTY_AUTH, status: 'unauthenticated', sessionId: id });
-        return enqueueStorage(clearTokens);
+        return enqueueStorage(async () => {
+          try {
+            await clearTokens();
+          } finally {
+            await clearGuestSelection();
+          }
+        });
       },
 
       enterGuest: async () => {
@@ -130,7 +137,10 @@ export const useAuthStore = create<AuthState>()(
         try {
           const restored = await enqueueStorage(async () => {
             const tokens = await getTokens();
-            if (tokens) return { ...tokens, status: 'authenticated' as const };
+            if (tokens) {
+              await clearGuestSelection();
+              return { ...tokens, status: 'authenticated' as const };
+            }
             const guestSelected = await getGuestSelection();
             return { ...EMPTY_AUTH, status: guestSelected ? 'guest' as const : 'unauthenticated' as const };
           });

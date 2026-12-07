@@ -34,11 +34,7 @@ import {
   useNotices,
   useToggleBookmark,
 } from '@/src/features/notices';
-import {
-  AndroidReviewPromptModal,
-  useAndroidReviewPrompt,
-  useIosReviewPrompt,
-} from '@/src/features/reviews';
+import { ReviewPrompt } from '@/src/features/reviews';
 import { useRefreshTags } from '@/src/features/settings/hooks';
 import { EmptyState, MainHeader } from '@/src/shared/components';
 import { useAuthStore } from '@/src/store/useAuthStore';
@@ -101,14 +97,6 @@ const FeedHeader = FeedHeaderComponent;
 // ─── 메인 화면 ────────────────────────────────────────────────────────
 
 export default function HomeScreen() {
-  useIosReviewPrompt();
-
-  const {
-    visible: isReviewPromptVisible,
-    handleDismiss: handleReviewPromptDismiss,
-    handleReviewPress,
-  } = useAndroidReviewPrompt();
-
   // 필터 상태 (Zustand) — 데이터 조회용
   const selectedCategory = useNoticeFilterStore((s) => s.selectedCategory);
   const selectedTag = useNoticeFilterStore((s) => s.selectedTag);
@@ -238,11 +226,7 @@ export default function HomeScreen() {
         }
       />
 
-      <AndroidReviewPromptModal
-        visible={isReviewPromptVisible}
-        onDismiss={handleReviewPromptDismiss}
-        onReviewPress={handleReviewPress}
-      />
+      <ReviewPrompt />
     </View>
   );
 }

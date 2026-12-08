@@ -3,6 +3,7 @@ package org.cathori.backend.user.api;
 import org.cathori.backend.IntegrationTestBase;
 import org.cathori.backend.user.application.AuthService;
 import org.cathori.backend.user.application.NotificationPort;
+import org.cathori.backend.user.application.RefreshTokenRepository;
 import org.cathori.backend.user.application.email.SendRateLimiter;
 import org.cathori.backend.user.application.email.VerificationCodeStore;
 import org.cathori.backend.user.application.email.VerificationPurpose;
@@ -11,6 +12,7 @@ import org.cathori.backend.user.api.dto.RegisterRequest;
 import org.cathori.backend.user.domain.RefreshToken;
 import org.cathori.backend.user.infra.RefreshTokenJpaRepository;
 import org.cathori.backend.user.infra.UserJpaRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -20,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import tools.jackson.databind.ObjectMapper;
@@ -27,7 +30,9 @@ import tools.jackson.databind.ObjectMapper;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.verify;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -45,7 +50,9 @@ class PasswordResetIntegrationTest extends IntegrationTestBase {
     @Autowired UserJpaRepository userJpaRepository;
     @Autowired RefreshTokenJpaRepository refreshTokenJpaRepository;
     @Autowired PasswordEncoder passwordEncoder;
+    @Autowired EntityManager entityManager;
     @MockitoBean NotificationPort notificationPort;
+    @MockitoSpyBean RefreshTokenRepository refreshTokenRepository;
 
     private static final String EMAIL = "reset@catholic.ac.kr";
     private static final String PASSWORD = "password123!";
@@ -87,6 +94,31 @@ class PasswordResetIntegrationTest extends IntegrationTestBase {
         assertThat(refreshTokenJpaRepository.findAll())
                 .noneMatch(refreshToken -> refreshToken.getUserId().equals(userId));
         reset(resetToken, "another789!")
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("USER_RESET_TOKEN_INVALID"));
+    }
+
+    @Test
+    @DisplayName("refresh 토큰 삭제 중 예외가 나면 비밀번호·refresh 토큰은 그대로고, 이미 쓴 재설정 토큰은 되살아나지 않는다")
+    void reset_refreshDeleteFails_rollsBack_tokenStaysConsumed() throws Exception {
+        // given — 다른 기기에 로그인돼 있고, 재설정 인증을 마쳤고, refresh 삭제가 DB에 반영된 직후 실패한다
+        refreshTokenJpaRepository.save(RefreshToken.create(userId, "refresh-" + UUID.randomUUID(), 86_400_000));
+        String resetToken = verifyAndGetResetToken();
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            entityManager.flush(); // 비밀번호 UPDATE·refresh DELETE를 DB에 보낸 뒤 실패시켜, 롤백으로 되돌아오는지 본다
+            throw new IllegalStateException("refresh 토큰 삭제 실패");
+        }).when(refreshTokenRepository).deleteByUserId(anyLong());
+
+        // when
+        reset(resetToken, NEW_PASSWORD).andExpect(status().isInternalServerError());
+
+        // then — DB 변경은 롤백되고, 메모리에서 꺼낸 재설정 토큰은 복원되지 않는다(인증부터 다시)
+        String stored = userJpaRepository.findById(userId).orElseThrow().getPassword();
+        assertThat(passwordEncoder.matches(PASSWORD, stored)).isTrue();
+        assertThat(refreshTokenJpaRepository.findAll())
+                .anyMatch(refreshToken -> refreshToken.getUserId().equals(userId));
+        reset(resetToken, NEW_PASSWORD)
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("USER_RESET_TOKEN_INVALID"));
     }

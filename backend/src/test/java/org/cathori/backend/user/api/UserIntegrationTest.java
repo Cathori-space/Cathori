@@ -14,11 +14,13 @@ import org.cathori.backend.tag.infra.TagJpaRepository;
 import org.cathori.backend.user.api.dto.RegisterRequest;
 import org.cathori.backend.user.application.AuthService;
 import org.cathori.backend.user.application.NotificationPort;
+import org.cathori.backend.user.application.RefreshTokenRepository;
 import org.cathori.backend.user.application.email.VerificationPurpose;
 import org.cathori.backend.user.application.email.VerifiedEmailStore;
 import org.cathori.backend.user.domain.RefreshToken;
 import org.cathori.backend.user.infra.RefreshTokenJpaRepository;
 import org.cathori.backend.user.infra.UserJpaRepository;
+import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -27,6 +29,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
@@ -35,6 +38,8 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -55,7 +60,9 @@ class UserIntegrationTest extends IntegrationTestBase {
     @Autowired NoticeRepository noticeRepository;
     @Autowired JwtUtil jwtUtil;
     @Autowired PasswordEncoder passwordEncoder;
+    @Autowired EntityManager entityManager;
     @MockitoBean NotificationPort notificationPort;
+    @MockitoSpyBean RefreshTokenRepository refreshTokenRepository;
 
     private static final String EMAIL = "withdraw@catholic.ac.kr";
     private static final String PASSWORD = "password123!";
@@ -166,6 +173,27 @@ class UserIntegrationTest extends IntegrationTestBase {
                 // then
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.code").value("USER_PASSWORD_SAME_AS_CURRENT"));
+    }
+
+    @Test
+    @DisplayName("U-5: refresh 토큰 삭제 중 예외가 나면 비밀번호 변경도 롤백된다 (기존 비밀번호·refresh 토큰 유지)")
+    void changePassword_refreshDeleteFails_rollsBack() throws Exception {
+        // given — 다른 기기에 로그인돼 있고, refresh 삭제가 DB에 반영된 직후 실패한다
+        refreshTokenJpaRepository.save(RefreshToken.create(userId, "refresh-" + UUID.randomUUID(), 86_400_000));
+        doAnswer(invocation -> {
+            invocation.callRealMethod();
+            entityManager.flush(); // 비밀번호 UPDATE·refresh DELETE를 DB에 보낸 뒤 실패시켜, 롤백으로 되돌아오는지 본다
+            throw new IllegalStateException("refresh 토큰 삭제 실패");
+        }).when(refreshTokenRepository).deleteByUserId(anyLong());
+
+        // when
+        mockMvc.perform(changePassword(PASSWORD, NEW_PASSWORD))
+                // then
+                .andExpect(status().isInternalServerError());
+        String stored = userJpaRepository.findById(userId).orElseThrow().getPassword();
+        assertThat(passwordEncoder.matches(PASSWORD, stored)).isTrue();
+        assertThat(refreshTokenJpaRepository.findAll())
+                .anyMatch(refreshToken -> refreshToken.getUserId().equals(userId));
     }
 
     private MockHttpServletRequestBuilder changePassword(String current, String next) {

@@ -10,6 +10,7 @@
  *  - 0초 도달 시 자동 만료 표시
  *  - 재발송 시 타이머 리셋
  *  - 서버가 만료·5회 초과로 답하면 번호가 지워진 것이므로 타이머를 끝내 재발송을 유도한다
+ *  - 재발송이 EMAIL_SEND_FAILED로 끝나도 타이머를 끝낸다 — 서버는 새 번호를 저장한 뒤 발송하므로 이전 번호는 이미 무효다
  */
 
 import { useMutation } from '@tanstack/react-query';
@@ -133,6 +134,13 @@ export function useEmailVerification() {
       setIsSent(true);
       setIsVerified(false);
       startTimer();
+    },
+    onError: (error) => {
+      // 번호가 바뀐 게 확실한 건 EMAIL_SEND_FAILED뿐이다. 429는 저장 전에 거절되고,
+      // 네트워크·기타 5xx는 서버 상태를 알 수 없어 이전 번호를 그대로 둔다
+      if (extractErrorCode(error) === 'EMAIL_SEND_FAILED') {
+        expireTimer();
+      }
     },
   });
 

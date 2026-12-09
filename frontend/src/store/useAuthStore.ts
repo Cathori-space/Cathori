@@ -7,10 +7,11 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { queryClient } from '@/src/lib/queryClient';
+import { clearGuestSelection, getGuestSelection, saveGuestSelection } from '@/src/services/guestSelectionStorage';
 import { assertCurrentSession, getSessionId, rotateSession } from '@/src/services/session';
 import { clearTokens, getTokens, saveTokens } from '@/src/services/tokenStorage';
 import { useMembershipPromptStore } from '@/src/store/useMembershipPromptStore';
-import { useSearchHistoryStore } from '@/src/store/useSearchHistoryStore';
+import { useGuestSearchHistoryStore, useSearchHistoryStore } from '@/src/store/useSearchHistoryStore';
 import type { AuthUser, LoginResponse, ReissueResponse, UserTag } from '@/src/types/auth';
 
 export type AuthStatus = 'initializing' | 'unauthenticated' | 'guest' | 'authenticated';
@@ -47,7 +48,15 @@ function resetSession() {
   queryClient.clear();
   useMembershipPromptStore.getState().close();
   useSearchHistoryStore.getState().clearAll();
+  useGuestSearchHistoryStore.getState().clearAll();
   return id;
+}
+
+function flushSearchHistory() {
+  return Promise.all([
+    useSearchHistoryStore.getState().flush(),
+    useGuestSearchHistoryStore.getState().flush(),
+  ]);
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -63,8 +72,10 @@ export const useAuthStore = create<AuthState>()(
         set({ ...EMPTY_AUTH, status: 'initializing', sessionId: id });
         try {
           await enqueueStorage(async () => {
+            await flushSearchHistory();
             // 대기 중 세션이 바뀌면 이전 로그인 결과를 저장하지 않는다.
             assertCurrentSession(id);
+            await clearGuestSelection();
             await saveTokens(response);
           });
           // 저장 중 로그아웃한 세션을 다시 인증하지 않는다.
@@ -103,7 +114,14 @@ export const useAuthStore = create<AuthState>()(
         const id = resetSession();
         // 저장소 삭제가 실패해도 회원 기능을 이용하지 못하도록 메모리 인증을 먼저 종료한다.
         set({ ...EMPTY_AUTH, status: 'unauthenticated', sessionId: id });
-        return enqueueStorage(clearTokens);
+        return enqueueStorage(async () => {
+          try {
+            await clearTokens();
+            await flushSearchHistory();
+          } finally {
+            await clearGuestSelection();
+          }
+        });
       },
 
       enterGuest: async () => {
@@ -112,7 +130,11 @@ export const useAuthStore = create<AuthState>()(
         const id = resetSession();
         set({ ...EMPTY_AUTH, status: 'initializing', sessionId: id });
         try {
-          await enqueueStorage(clearTokens);
+          await enqueueStorage(async () => {
+            await flushSearchHistory();
+            await clearTokens();
+            await saveGuestSelection();
+          });
           assertCurrentSession(id);
           set({ status: 'guest' });
         } catch (error) {
@@ -124,11 +146,17 @@ export const useAuthStore = create<AuthState>()(
       initializeAuth: async () => {
         const id = getSessionId();
         try {
-          const tokens = await enqueueStorage(getTokens);
+          const restored = await enqueueStorage(async () => {
+            const tokens = await getTokens();
+            if (tokens) {
+              await clearGuestSelection();
+              return { ...tokens, status: 'authenticated' as const };
+            }
+            const guestSelected = await getGuestSelection();
+            return { ...EMPTY_AUTH, status: guestSelected ? 'guest' as const : 'unauthenticated' as const };
+          });
           assertCurrentSession(id);
-          set(tokens
-            ? { ...tokens, status: 'authenticated' }
-            : { ...EMPTY_AUTH, status: 'unauthenticated' });
+          set(restored);
         } catch (error) {
           if (getSessionId() === id) set({ ...EMPTY_AUTH, status: 'unauthenticated' });
           throw error;

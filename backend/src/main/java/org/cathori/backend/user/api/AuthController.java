@@ -5,6 +5,8 @@ import org.cathori.backend.security.CustomUserDetails;
 import org.cathori.backend.user.api.dto.*;
 import org.cathori.backend.user.application.AuthService;
 import org.cathori.backend.user.application.EmailVerificationService;
+import org.cathori.backend.user.application.PasswordResetService;
+import org.cathori.backend.user.application.email.VerificationPurpose;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -17,10 +19,13 @@ public class AuthController {
 
     private final EmailVerificationService emailVerificationService;
     private final AuthService authService;
+    private final PasswordResetService passwordResetService;
 
-    public AuthController(EmailVerificationService emailVerificationService, AuthService authService) {
+    public AuthController(EmailVerificationService emailVerificationService, AuthService authService,
+                          PasswordResetService passwordResetService) {
         this.emailVerificationService = emailVerificationService;
         this.authService = authService;
+        this.passwordResetService = passwordResetService;
     }
 
     @PostMapping("/email/send")
@@ -31,10 +36,20 @@ public class AuthController {
     }
 
     @PostMapping("/email/verify")
-    public ResponseEntity<EmailSendResponse> verifyCode(
+    public ResponseEntity<EmailVerifyResponse> verifyCode(
             @RequestBody @Valid EmailVerifyRequest request) {
+        if (request.purpose() == VerificationPurpose.PASSWORD_RESET) {
+            String resetToken = passwordResetService.verifyAndIssueToken(request.email(), request.code());
+            return ResponseEntity.ok(new EmailVerifyResponse(request.email(), resetToken));
+        }
         emailVerificationService.verifyCode(request.purpose(), request.email(), request.code());
-        return ResponseEntity.ok(new EmailSendResponse(request.email()));
+        return ResponseEntity.ok(new EmailVerifyResponse(request.email(), null));
+    }
+
+    @PostMapping("/password/reset")
+    public ResponseEntity<Void> resetPassword(@RequestBody @Valid PasswordResetRequest request) {
+        passwordResetService.reset(request.resetToken(), request.newPassword());
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/register")

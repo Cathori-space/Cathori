@@ -22,6 +22,8 @@ import * as noticeService from '@/src/services/notices';
 import type { BookmarkToggleResponse, Notice, PageResponse } from '@/src/types/api';
 import { cleanup, deferred, flush, member, publicNotice, rejectStatus, renderHook, response, transport } from './helpers';
 
+const foregroundNotificationHandler = jest.mocked(Notifications.setNotificationHandler).mock.calls[0][0]!;
+
 beforeEach(cleanup);
 afterEach(async () => {
   await cleanup();
@@ -268,6 +270,39 @@ describe('로그인·회원가입 전환', () => {
 });
 
 describe('푸시 알림 제한', () => {
+  it.each([
+    { status: 'initializing', expected: false },
+    { status: 'unauthenticated', expected: false },
+    { status: 'guest', expected: false },
+    { status: 'authenticated', expected: true },
+  ] as const)('인증 상태가 $status이면 전경 알림 표시 허용은 $expected이다', async ({ status, expected }) => {
+    if (status === 'authenticated') await authenticate();
+    else if (status === 'guest') await guest();
+    else useAuthStore.setState({ status });
+
+    await expect(foregroundNotificationHandler.handleNotification({} as Notifications.Notification)).resolves.toEqual({
+      shouldShowBanner: expected,
+      shouldShowList: expected,
+      shouldPlaySound: expected,
+      shouldSetBadge: false,
+    });
+  });
+  it('같은 전경 알림 handler가 회원에서 게스트로 전환된 상태를 반영한다', async () => {
+    await authenticate();
+    await expect(foregroundNotificationHandler.handleNotification({} as Notifications.Notification)).resolves.toMatchObject({
+      shouldShowBanner: true, shouldShowList: true, shouldPlaySound: true,
+    });
+
+    await act(async () => { await useAuthStore.getState().clearAuth(); });
+    await guest();
+
+    await expect(foregroundNotificationHandler.handleNotification({} as Notifications.Notification)).resolves.toEqual({
+      shouldShowBanner: false,
+      shouldShowList: false,
+      shouldPlaySound: false,
+      shouldSetBadge: false,
+    });
+  });
   it('게스트는 권한·토큰·알림 탭 리스너를 등록하지 않는다', async () => {
     await guest();
     await renderHook(usePushNotifications);

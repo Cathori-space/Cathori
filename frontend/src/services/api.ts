@@ -21,6 +21,7 @@ const PUBLIC_AUTH_ENDPOINTS = new Set([
   '/api/auth/register',
   '/api/auth/email/send',
   '/api/auth/email/verify',
+  '/api/auth/password/reset',
 ]);
 
 type MemberRequestConfig = InternalAxiosRequestConfig & {

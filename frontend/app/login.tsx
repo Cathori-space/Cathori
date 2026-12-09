@@ -181,6 +181,15 @@ export default function LoginScreen() {
                 <Text style={styles.loginButtonText}>로그인</Text>
               )}
             </TouchableOpacity>
+
+            {/* 비밀번호 찾기 (PRD F-02) */}
+            <TouchableOpacity
+              style={styles.forgotPasswordButton}
+              activeOpacity={0.6}
+              onPress={() => router.push('/password-reset' as never)}
+            >
+              <Text style={styles.forgotPasswordText}>비밀번호를 잊으셨나요?</Text>
+            </TouchableOpacity>
           </View>
 
           {/* ── "또는" 디바이더 ── */}
@@ -421,6 +430,18 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#C5C5D4', // 시안: separator 색상
     letterSpacing: 0.6,
+  },
+
+  forgotPasswordButton: {
+    alignSelf: 'center',
+    paddingVertical: 4,
+  },
+  forgotPasswordText: {
+    fontFamily: 'Pretendard',
+    fontSize: 13,
+    fontWeight: '500',
+    color: Colors.textSecondary,
+    textDecorationLine: 'underline',
   },
 
   // ─── 하단 액션 링크 ───────────────────────────────────

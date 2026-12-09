@@ -161,12 +161,30 @@ function AppNavigator() {
                             animation: 'slide_from_right',
                         }}
                     />
+
+                    {/* 인증 화면 — 비밀번호 찾기 */}
+                    <Stack.Screen
+                        name="password-reset"
+                        options={{
+                            headerShown: false,
+                            animation: 'slide_from_right',
+                        }}
+                    />
                 </Stack.Protected>
 
                 <Stack.Protected guard={status === 'authenticated'}>
                     {/* 설정 — 관심 키워드 화면 */}
                     <Stack.Screen
                         name="settings/keywords"
+                        options={{
+                            headerShown: false,
+                            animation: 'slide_from_right',
+                        }}
+                    />
+
+                    {/* 설정 — 비밀번호 변경 화면 */}
+                    <Stack.Screen
+                        name="settings/password"
                         options={{
                             headerShown: false,
                             animation: 'slide_from_right',

@@ -4,7 +4,7 @@ export default {
   expo: {
     name: isDev ? "cathori Dev" : "cathori",
     slug: "cathori",
-    version: "1.0.1",
+    version: "1.1.0",
     orientation: "portrait",
     icon: "./assets/images/cathori-icon.png",
     scheme: "cathori",

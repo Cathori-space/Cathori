@@ -14,7 +14,7 @@
 
 <br/>
 
-<img src="https://img.shields.io/badge/release-v1.0.1%20배포%20완료-3DDC84?style=flat-square"/> <img src="https://img.shields.io/badge/next-v1.0.2%20기획%20중-FABE00?style=flat-square"/> <img src="https://img.shields.io/badge/platform-Android-3DDC84?style=flat-square&logo=android&logoColor=white"/> <img src="https://img.shields.io/badge/platform-iOS-000000?style=flat-square&logo=apple&logoColor=white"/>
+<img src="https://img.shields.io/badge/release-v1.1.0-3DDC84?style=flat-square"/> <img src="https://img.shields.io/badge/platform-Android-3DDC84?style=flat-square&logo=android&logoColor=white"/> <img src="https://img.shields.io/badge/platform-iOS-000000?style=flat-square&logo=apple&logoColor=white"/>
 
 ---
 
@@ -290,7 +290,7 @@ graph LR
 - **과목**: 종합설계프로젝트 (캡스톤 디자인)
 - **진행 기간**: 2026.03 ~
 - **타겟 사용자**: OO대학교 학부생
-- **출시 플랫폼**: Android (Google Play) · iOS (App Store) — v1.0.1 배포 완료, v1.0.2 기획 중
+- **출시 플랫폼**: Android (Google Play) · iOS (App Store) — v1.1.0 (게스트 모드 · 비밀번호 찾기 · 인증 개선)
 
 ---
 

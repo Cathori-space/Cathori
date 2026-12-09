@@ -77,6 +77,7 @@ public class UserService {
         userRepository.delete(user);
     }
 
+    @Transactional
     public void clearDeviceToken(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));

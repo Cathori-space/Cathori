@@ -11,6 +11,7 @@ public record RegisterRequest(
 
         @Schema(example = "password123!")
         @NotBlank(message = "비밀번호를 입력해 주세요")
+        @ValidPassword
         String password,
 
         @Schema(example = "컴퓨터정보공학부")

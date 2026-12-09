@@ -19,14 +19,17 @@ import {
   getToken,
 } from '@react-native-firebase/messaging';
 
-// 앱이 포그라운드일 때도 OS 알림 배너를 표시한다.
+// 회원 상태에서만 전경 알림을 표시한다.
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async () => {
+    const isAuthenticated = useAuthStore.getState().status === 'authenticated';
+    return {
+      shouldShowBanner: isAuthenticated,
+      shouldShowList: isAuthenticated,
+      shouldPlaySound: isAuthenticated,
+      shouldSetBadge: false,
+    };
+  },
 });
 
 /**

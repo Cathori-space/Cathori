@@ -1,6 +1,6 @@
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler, Platform } from 'react-native';
+import { Alert, BackHandler } from 'react-native';
 
 import { ANDROID_REVIEW_COOLDOWN_MS } from '@/src/features/reviews/constants';
 import { openAndroidReviewPage } from '@/src/features/reviews/services/openAndroidReviewPage';
@@ -10,6 +10,7 @@ import {
 } from '@/src/features/reviews/store/useAndroidReviewPolicyStore';
 import { useReviewSessionStore } from '@/src/features/reviews/store/useReviewSessionStore';
 
+/** ReviewPrompt.android.tsx 전용 리뷰 상태와 메인 피드 포커스 처리를 관리한다. */
 export function useAndroidReviewPrompt() {
   const isFocused = useIsFocused();
   const hasReachedMinimumUsage = useReviewSessionStore(
@@ -33,11 +34,7 @@ export function useAndroidReviewPrompt() {
   const reviewPressInFlightRef = useRef(false);
 
   const tryShowPrompt = useCallback((): boolean => {
-    if (
-      Platform.OS !== 'android' ||
-      !isFocused ||
-      visibleRef.current
-    ) {
+    if (!isFocused || visibleRef.current) {
       return false;
     }
 
@@ -82,7 +79,6 @@ export function useAndroidReviewPrompt() {
   // 3분 사용 조건을 다른 화면에서 충족했다면 메인 피드 복귀 시 실행된다.
   useEffect(() => {
     if (
-      Platform.OS !== 'android' ||
       !isFocused ||
       !hasReachedMinimumUsage ||
       !hasHydrated ||
@@ -122,8 +118,6 @@ export function useAndroidReviewPrompt() {
   // 메인 피드에서 더 돌아갈 화면이 없을 때의 Android 시스템 뒤로가기만 처리한다.
   useFocusEffect(
     useCallback(() => {
-      if (Platform.OS !== 'android') return;
-
       const subscription = BackHandler.addEventListener(
         'hardwareBackPress',
         tryShowPrompt,

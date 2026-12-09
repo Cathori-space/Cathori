@@ -1,6 +1,4 @@
-export { AndroidReviewPromptModal } from './components/AndroidReviewPromptModal';
-export { useAndroidReviewPrompt } from './hooks/useAndroidReviewPrompt';
-export { useIosReviewPrompt } from './hooks/useIosReviewPrompt';
+export { ReviewPrompt } from './components/ReviewPrompt';
 export { useReviewSessionTimer } from './hooks/useReviewSessionTimer';
 export { openStoreReviewPage } from './services/openStoreReviewPage';
 export {

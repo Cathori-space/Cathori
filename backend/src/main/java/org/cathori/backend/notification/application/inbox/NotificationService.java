@@ -11,7 +11,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.ZoneOffset;
-import java.util.LinkedHashSet;
 import java.util.List;
 
 @Service
@@ -54,19 +53,6 @@ public class NotificationService {
                 .orElseThrow(() -> new BusinessException(AlertErrorCode.ALERT_NOT_FOUND));
         alertHistory.markRead();
         alertHistoryRepository.save(alertHistory);
-    }
-
-    @Transactional
-    public List<Long> markRead(Long userId, List<Long> alertHistoryIds) {
-        List<Long> distinctIds = new LinkedHashSet<>(alertHistoryIds).stream().toList();
-        List<AlertHistory> alertHistories = alertHistoryRepository.findAllByIdInAndUserId(distinctIds, userId);
-
-        alertHistories.forEach(AlertHistory::markRead);
-        alertHistoryRepository.saveAll(alertHistories);
-
-        return alertHistories.stream()
-                .map(AlertHistory::getId)
-                .toList();
     }
 
     @Transactional

@@ -65,6 +65,24 @@ public class UserService {
         user.updateDeviceToken(deviceToken);
     }
 
+    /**
+     * 비밀번호 변경 — 성공하면 refresh 토큰을 전부 지워 현재 기기까지 로그아웃한다 (비밀번호 ADR D1).
+     * 다른 기기의 access 토큰은 만료(최대 1시간)까지 남는다 (D4).
+     */
+    @Transactional
+    public void changePassword(Long userId, String currentPassword, String newPassword) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
+        if (!passwordEncoder.matches(currentPassword, user.getPassword())) {
+            throw new BusinessException(UserErrorCode.USER_CURRENT_PASSWORD_MISMATCH);
+        }
+        if (passwordEncoder.matches(newPassword, user.getPassword())) {
+            throw new BusinessException(UserErrorCode.USER_PASSWORD_SAME_AS_CURRENT);
+        }
+        user.changePassword(passwordEncoder.encode(newPassword));
+        refreshTokenRepository.deleteByUserId(userId);
+    }
+
     @Transactional
     public void withdraw(Long userId) {
         User user = userRepository.findById(userId)
@@ -77,6 +95,7 @@ public class UserService {
         userRepository.delete(user);
     }
 
+    @Transactional
     public void clearDeviceToken(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));

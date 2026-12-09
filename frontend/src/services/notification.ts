@@ -11,19 +11,25 @@
 
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
+
+import { getSessionId, isCurrentSession } from '@/src/services/session';
+import { useAuthStore } from '@/src/store/useAuthStore';
 import {
   getMessaging,
   getToken,
 } from '@react-native-firebase/messaging';
 
-// 앱이 포그라운드일 때도 OS 알림 배너를 표시한다.
+// 회원 상태에서만 전경 알림을 표시한다.
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async () => {
+    const isAuthenticated = useAuthStore.getState().status === 'authenticated';
+    return {
+      shouldShowBanner: isAuthenticated,
+      shouldShowList: isAuthenticated,
+      shouldPlaySound: isAuthenticated,
+      shouldSetBadge: false,
+    };
+  },
 });
 
 /**
@@ -44,7 +50,10 @@ if (Platform.OS === 'android') {
 
 /** OS 알림 권한을 확인하고, 미허용 시 요청한다. 최종 허용 여부를 반환. */
 export async function requestNotificationPermission(): Promise<boolean> {
+  if (useAuthStore.getState().status !== 'authenticated') return false;
+  const sessionId = getSessionId();
   const { status: existing } = await Notifications.getPermissionsAsync();
+  if (!isCurrentSession(sessionId) || useAuthStore.getState().status !== 'authenticated') return false;
   if (existing === 'granted') return true;
 
   const { status } = await Notifications.requestPermissionsAsync();

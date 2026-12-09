@@ -9,7 +9,8 @@
     "ios": "expo run:ios",
     "web": "expo start --web",
     "lint": "expo lint",
-    "test:departments": "jest --runInBand --config jest.department.config.cjs"
+    "test:departments": "jest --runInBand --config jest.department.config.cjs",
+    "test": "jest --runInBand"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",

@@ -19,11 +19,13 @@ import {
   fetchUnreadNotificationStatus,
   fetchNotifications,
   markNotificationRead,
-  markNotificationsRead,
 } from '@/src/services/notifications';
+import { requireMember, useAuthStore } from '@/src/store/useAuthStore';
+import { assertCurrentSession, isCurrentSession } from '@/src/services/session';
 import type { NotificationPage } from '@/src/types/notifications';
 
 interface DeleteNotificationContext {
+  sessionId: number;
   previousNotificationQueries: {
     queryKey: readonly unknown[];
     data: InfiniteData<NotificationPage> | undefined;
@@ -31,6 +33,7 @@ interface DeleteNotificationContext {
 }
 
 interface MarkNotificationReadContext {
+  sessionId: number;
   previousNotificationQueries: {
     queryKey: readonly unknown[];
     data: InfiniteData<NotificationPage> | undefined;
@@ -63,17 +66,16 @@ function removeNotificationFromPages(
   };
 }
 
-function markNotificationsReadInPages(
+function markNotificationReadInPages(
   data: InfiniteData<NotificationPage>,
-  alertHistoryIds: number[],
+  alertHistoryId: number,
 ): InfiniteData<NotificationPage> {
-  const readIds = new Set(alertHistoryIds);
   return {
     ...data,
     pages: data.pages.map((page) => ({
       ...page,
       alerts: page.alerts.map((notification) =>
-        readIds.has(notification.alertHistoryId)
+        notification.alertHistoryId === alertHistoryId
           ? { ...notification, isRead: true }
           : notification,
       ),
@@ -82,10 +84,12 @@ function markNotificationsReadInPages(
 }
 
 export function useNotifications() {
+  const isMember = useAuthStore((s) => s.status === 'authenticated');
   return useInfiniteQuery<NotificationPage>({
     queryKey: ['notifications'],
-    queryFn: ({ pageParam }) =>
-      fetchNotifications({ cursor: pageParam as number | null }),
+    enabled: isMember,
+    queryFn: ({ pageParam, signal }) =>
+      fetchNotifications({ cursor: pageParam as number | null }, signal),
     // 첫 페이지는 커서 없음
     initialPageParam: null,
     // hasNext가 false거나 nextCursor가 null이면 undefined를 반환해 페이징 종료
@@ -95,21 +99,30 @@ export function useNotifications() {
 }
 
 export function useHasNotifications() {
+  const isMember = useAuthStore((s) => s.status === 'authenticated');
   return useQuery({
     queryKey: ['notifications', 'hasUnread'],
-    queryFn: fetchUnreadNotificationStatus,
+    enabled: isMember,
+    queryFn: ({ signal }) => fetchUnreadNotificationStatus(signal),
     select: (status) => status.hasUnread,
   });
 }
 
 export function useMarkNotificationRead() {
+  const hookSessionId = useAuthStore((s) => s.sessionId);
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: markNotificationRead,
+    mutationFn: (id: number) => {
+      assertCurrentSession(hookSessionId);
+      return markNotificationRead(id);
+    },
 
     onMutate: async (alertHistoryId): Promise<MarkNotificationReadContext> => {
+      assertCurrentSession(hookSessionId);
+      const sessionId = requireMember();
       await queryClient.cancelQueries({ queryKey: ['notifications'] });
+      assertCurrentSession(sessionId);
 
       const notificationQueries = queryClient
         .getQueriesData<unknown>({ queryKey: ['notifications'] })
@@ -126,15 +139,15 @@ export function useMarkNotificationRead() {
         if (!data) return;
         queryClient.setQueryData<InfiniteData<NotificationPage>>(
           queryKey,
-          markNotificationsReadInPages(data, [alertHistoryId]),
+          markNotificationReadInPages(data, alertHistoryId),
         );
       });
 
-      return { previousNotificationQueries };
+      return { sessionId, previousNotificationQueries };
     },
 
     onError: (_error, _alertHistoryId, context) => {
-      if (!context) return;
+      if (!context || !isCurrentSession(context.sessionId)) return;
 
       context.previousNotificationQueries.forEach(({ queryKey, data }) => {
         queryClient.setQueryData(queryKey, data);
@@ -147,52 +160,21 @@ export function useMarkNotificationRead() {
   });
 }
 
-export function useMarkNotificationsRead() {
-  const queryClient = useQueryClient();
-
-  return useMutation({
-    mutationFn: markNotificationsRead,
-    retry: 1,
-
-    onSuccess: (readAlertHistoryIds) => {
-      const notificationQueries = queryClient
-        .getQueriesData<unknown>({ queryKey: ['notifications'] })
-        .filter(
-          (query): query is [readonly unknown[], InfiniteData<NotificationPage>] =>
-            isNotificationInfiniteData(query[1]),
-        );
-
-      notificationQueries.forEach(([queryKey, data]) => {
-        queryClient.setQueryData<InfiniteData<NotificationPage>>(
-          queryKey,
-          markNotificationsReadInPages(data, readAlertHistoryIds),
-        );
-      });
-    },
-
-    onError: () => {
-      void queryClient.invalidateQueries({
-        queryKey: ['notifications'],
-        exact: true,
-      });
-    },
-
-    onSettled: () => {
-      void queryClient.invalidateQueries({
-        queryKey: ['notifications', 'hasUnread'],
-      });
-    },
-  });
-}
-
 export function useDeleteNotification() {
+  const hookSessionId = useAuthStore((s) => s.sessionId);
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: deleteNotification,
+    mutationFn: (id: number) => {
+      assertCurrentSession(hookSessionId);
+      return deleteNotification(id);
+    },
 
     onMutate: async (alertHistoryId): Promise<DeleteNotificationContext> => {
+      assertCurrentSession(hookSessionId);
+      const sessionId = requireMember();
       await queryClient.cancelQueries({ queryKey: ['notifications'] });
+      assertCurrentSession(sessionId);
 
       const notificationQueries = queryClient
         .getQueriesData<unknown>({ queryKey: ['notifications'] })
@@ -213,11 +195,11 @@ export function useDeleteNotification() {
         );
       });
 
-      return { previousNotificationQueries };
+      return { sessionId, previousNotificationQueries };
     },
 
     onError: (_error, _alertHistoryId, context) => {
-      if (!context) return;
+      if (!context || !isCurrentSession(context.sessionId)) return;
 
       context.previousNotificationQueries.forEach(({ queryKey, data }) => {
         queryClient.setQueryData(queryKey, data);

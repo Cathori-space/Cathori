@@ -21,9 +21,12 @@ import {
   FlatList,
   RefreshControl,
   StyleSheet,
+  Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
 
+import { requireMembership } from '@/src/features/auth/requireMembership';
 import { CATEGORY_TABS } from '@/src/constants/categories';
 import { Colors } from '@/src/constants/colors';
 import {
@@ -34,11 +37,7 @@ import {
   useNotices,
   useToggleBookmark,
 } from '@/src/features/notices';
-import {
-  AndroidReviewPromptModal,
-  useAndroidReviewPrompt,
-  useIosReviewPrompt,
-} from '@/src/features/reviews';
+import { ReviewPrompt } from '@/src/features/reviews';
 import { useRefreshTags } from '@/src/features/settings/hooks';
 import { EmptyState, MainHeader } from '@/src/shared/components';
 import { useAuthStore } from '@/src/store/useAuthStore';
@@ -71,7 +70,7 @@ function FeedHeaderComponent() {
   }, [selectedTag, tagNames, toggleTag]);
 
   const handleAddPress = () => {
-    router.push('/settings/keywords' as never);
+    if (requireMembership()) router.push('/settings/keywords' as never);
   };
 
   return (
@@ -89,7 +88,7 @@ function FeedHeaderComponent() {
       <TagChipList
         tags={tagNames}
         selectedTag={selectedTag}
-        onSelect={toggleTag}
+        onSelect={(tag) => { if (requireMembership()) toggleTag(tag); }}
         onAddPress={handleAddPress}
       />
     </View>
@@ -101,14 +100,6 @@ const FeedHeader = FeedHeaderComponent;
 // ─── 메인 화면 ────────────────────────────────────────────────────────
 
 export default function HomeScreen() {
-  useIosReviewPrompt();
-
-  const {
-    visible: isReviewPromptVisible,
-    handleDismiss: handleReviewPromptDismiss,
-    handleReviewPress,
-  } = useAndroidReviewPrompt();
-
   // 필터 상태 (Zustand) — 데이터 조회용
   const selectedCategory = useNoticeFilterStore((s) => s.selectedCategory);
   const selectedTag = useNoticeFilterStore((s) => s.selectedTag);
@@ -117,6 +108,7 @@ export default function HomeScreen() {
   const {
     data,
     isLoading,
+    isError,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -176,6 +168,11 @@ export default function HomeScreen() {
     isLoading ? (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={Colors.primary} />
+      </View>
+    ) : isError ? (
+      <View style={styles.loadingContainer}>
+        <Text>공지를 불러오지 못했습니다.</Text>
+        <TouchableOpacity onPress={() => refetch()}><Text>다시 시도</Text></TouchableOpacity>
       </View>
     ) : (
       <EmptyState message="조건에 맞는 공지가 없습니다." />
@@ -238,11 +235,7 @@ export default function HomeScreen() {
         }
       />
 
-      <AndroidReviewPromptModal
-        visible={isReviewPromptVisible}
-        onDismiss={handleReviewPromptDismiss}
-        onReviewPress={handleReviewPress}
-      />
+      <ReviewPrompt />
     </View>
   );
 }

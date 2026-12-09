@@ -53,6 +53,10 @@ public class User {
         this.deviceToken = null;
     }
 
+    public void changePassword(String encodedPassword) {
+        this.password = encodedPassword;
+    }
+
     public static User create(String email, String encodedPassword,
                               String major, String secondMajor,
                               int grade, String enrollmentStatus) {

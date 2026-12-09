@@ -1,118 +1,108 @@
-/**
- * Axios 인스턴스 + 인터셉터 설정
- * Sprint 1: 인증 없이 기본 요청만 처리
- * Sprint 2: JWT 토큰 인터셉터 활성화
- */
-
-import axios from 'axios';
+import {
+  create,
+  isAxiosError,
+  CanceledError,
+  type InternalAxiosRequestConfig,
+} from 'axios';
 import { router } from 'expo-router';
 
 import { API_BASE_URL, API_TIMEOUT } from '@/src/constants/api';
+import { refreshSession } from '@/src/services/authRefresh';
+import {
+  assertCurrentSession,
+  getSessionId,
+  installRequestCancellation,
+  isCurrentSession,
+} from '@/src/services/session';
 import { useAuthStore } from '@/src/store/useAuthStore';
-import type {
-  ReissueRequest,
-  ReissueResponse,
-} from '@/src/types/auth';
-
-interface RetryableRequestConfig {
-  _retry?: boolean;
-}
 
 const PUBLIC_AUTH_ENDPOINTS = new Set([
   '/api/auth/login',
   '/api/auth/register',
   '/api/auth/email/send',
   '/api/auth/email/verify',
+  '/api/auth/password/reset',
 ]);
 
-const apiClient = axios.create({
+type MemberRequestConfig = InternalAxiosRequestConfig & {
+  sessionId?: number;
+  _retry?: boolean;
+};
+
+const apiClient = create({
   baseURL: API_BASE_URL,
   timeout: API_TIMEOUT,
-  headers: {
-    'Content-Type': 'application/json',
-  },
+  headers: { 'Content-Type': 'application/json' },
 });
 
-let reissuePromise: Promise<string> | null = null;
-
-// ─── 요청 인터셉터 ─────────────────────────────────────────────────
-apiClient.interceptors.request.use(
-  (config) => {
-    // JWT 액세스 토큰 자동 주입
-    // accessToken이 null이면 헤더를 추가하지 않음 (인증 불필요 API에도 안전)
-    const token = useAuthStore.getState().accessToken;
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
+apiClient.interceptors.request.use((config: MemberRequestConfig) => {
+  const { status, accessToken } = useAuthStore.getState();
+  if (PUBLIC_AUTH_ENDPOINTS.has(config.url ?? '')) {
+    config.headers.delete('Authorization');
+  } else {
+    // 401과 재시도는 최초 회원 요청의 세션에 속한다. 현재 세션으로 덮지 않는다.
+    if (config.sessionId === undefined) {
+      config.sessionId = getSessionId();
+    } else {
+      // 재발급 완료 후 전송을 기다리는 동안 회원이 바뀐 경우도 차단한다.
+      assertCurrentSession(config.sessionId);
     }
-    return config;
-  },
-  (error) => Promise.reject(error),
-);
+    if (status !== 'authenticated' || !accessToken) {
+      const blocked = new CanceledError('회원 전용 요청을 차단했습니다.');
+      blocked.config = config;
+      throw blocked;
+    }
+    config.headers.Authorization = `Bearer ${accessToken}`;
+  }
+  return config;
+});
+// 요청 인터셉터는 역순, 응답 인터셉터는 등록순으로 실행된다.
+installRequestCancellation(apiClient, PUBLIC_AUTH_ENDPOINTS);
 
-// ─── 응답 인터셉터 ─────────────────────────────────────────────────
+async function expireSession(id: number) {
+  if (!isCurrentSession(id)) return;
+  try {
+    await useAuthStore.getState().clearAuth();
+  } finally {
+    if (useAuthStore.getState().status === 'unauthenticated') router.replace('/login');
+  }
+}
+
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    // 태그 새로고침처럼 응답을 직접 상태에 반영하는 회원 호출부를 보호한다.
+    const config = response.config as MemberRequestConfig;
+    if (config.sessionId !== undefined) assertCurrentSession(config.sessionId);
+    return response;
+  },
   async (error) => {
-    if (!axios.isAxiosError(error) || error.response?.status !== 401) {
-      return Promise.reject(error);
+    if (!isAxiosError(error) || error.response?.status !== 401) throw error;
+    const original = error.config as MemberRequestConfig | undefined;
+    if (!original || PUBLIC_AUTH_ENDPOINTS.has(original.url ?? '')) throw error;
+
+    // 세션을 식별할 수 없는 요청을 현재 회원의 토큰으로 재발급하지 않는다.
+    const id = original.sessionId;
+    if (id === undefined) throw error;
+    assertCurrentSession(id);
+    const { status, accessToken, refreshToken } = useAuthStore.getState();
+    if (status !== 'authenticated' || !accessToken) throw error;
+
+    if (original._retry || !refreshToken) {
+      await expireSession(id);
+      throw error;
     }
-
-    const originalRequest = error.config as
-      | (NonNullable<typeof error.config> & RetryableRequestConfig)
-      | undefined;
-    const { accessToken, refreshToken } = useAuthStore.getState();
-
-    // 로그인 실패 등 공개 인증 API의 401은 access token 만료로 처리하지 않는다.
-    if (
-      !originalRequest ||
-      PUBLIC_AUTH_ENDPOINTS.has(originalRequest.url ?? '') ||
-      !accessToken
-    ) {
-      return Promise.reject(error);
-    }
-
-    // 재발급 후에도 401이거나 refresh token이 없으면 인증을 종료한다.
-    if (originalRequest._retry || !refreshToken) {
-      await useAuthStore.getState().clearAuth();
-      router.replace('/login' as never);
-      return Promise.reject(error);
-    }
-
-    originalRequest._retry = true;
-
+    original._retry = true;
     try {
-      // 여러 API가 동시에 401을 받아도 토큰 재발급 요청은 한 번만 보낸다.
-      // 먼저 시작된 재발급이 있다면 아래에서 같은 Promise의 완료를 함께 기다린다.
-      if (!reissuePromise) {
-        const request: ReissueRequest = { refreshToken };
-
-        // 재발급 요청에는 현재 응답 인터셉터가 적용되지 않는 기본 axios를 사용한다.
-        // apiClient를 사용하면 재발급 실패의 401까지 다시 재발급 처리할 수 있기 때문이다.
-        reissuePromise = axios
-          .post<ReissueResponse>(`${API_BASE_URL}/api/auth/reissue`, request, {
-            timeout: API_TIMEOUT,
-            headers: { 'Content-Type': 'application/json' },
-          })
-          .then(async ({ data }) => {
-            // 서버가 반환한 새 access/refresh token을 SecureStore와 Zustand에 반영한다.
-            await useAuthStore.getState().setTokens(data);
-            return data.accessToken;
-          })
-          .finally(() => {
-            // 성공과 실패에 관계없이 다음 401에서는 새 재발급 요청을 시작할 수 있게 한다.
-            reissuePromise = null;
-          });
-      }
-
-      // 재발급 완료 후 원래 실패했던 요청에 새 access token을 넣어 한 번 재시도한다.
-      const newAccessToken = await reissuePromise;
-      originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
-      return apiClient(originalRequest);
-    } catch (reissueError) {
-      // refresh token도 유효하지 않거나 재발급에 실패하면 인증 상태를 종료한다.
-      await useAuthStore.getState().clearAuth();
-      router.replace('/login' as never);
-      return Promise.reject(reissueError);
+      const token = await refreshSession(
+        id,
+        refreshToken,
+        (tokens) => useAuthStore.getState().setTokens(tokens, id),
+      );
+      original.headers.Authorization = `Bearer ${token}`;
+      return apiClient(original);
+    } catch (refreshError) {
+      await expireSession(id);
+      throw refreshError;
     }
   },
 );

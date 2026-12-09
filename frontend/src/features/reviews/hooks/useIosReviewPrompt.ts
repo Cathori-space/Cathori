@@ -1,12 +1,13 @@
 import { useIsFocused } from '@react-navigation/native';
 import * as StoreReview from 'expo-store-review';
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Platform, type AppStateStatus } from 'react-native';
+import { AppState, type AppStateStatus } from 'react-native';
 
 import { useIosReviewPolicyStore } from '@/src/features/reviews/store/useIosReviewPolicyStore';
 import { useReviewSessionStore } from '@/src/features/reviews/store/useReviewSessionStore';
 
 /**
+ * ReviewPrompt.ios.tsx에서만 사용한다.
  * 메인 피드에서 최소 사용 시간을 채운 iOS 사용자에게 StoreKit 리뷰를 요청한다.
  * 실제 팝업 표시 여부와 무관하게 현재 설치에서는 한 번만 시도한다.
  */
@@ -27,15 +28,12 @@ export function useIosReviewPrompt() {
   );
 
   useEffect(() => {
-    if (Platform.OS !== 'ios') return;
-
     const subscription = AppState.addEventListener('change', setAppState);
     return () => subscription.remove();
   }, []);
 
   useEffect(() => {
     if (
-      Platform.OS !== 'ios' ||
       appState !== 'active' ||
       !isFocused ||
       !hasReachedMinimumUsage ||

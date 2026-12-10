@@ -2,17 +2,18 @@
  * 로그인 화면
  *
  * 레이아웃:
- *  - 상단 40%: DCU Blue 배경 + 블러 장식 + 브랜드 로고
- *  - 하단 60%: 흰색 Auth Sheet (cornerRadius 24) + 로그인 폼
+ *  - 상단: DCU Blue 배경 + 블러 장식 + 브랜드 로고 — 폼이 차지하고 남는 공간만큼(#299)
+ *  - 하단: 흰색 Auth Sheet (cornerRadius 24) + 로그인 폼 + 비밀번호 찾기·회원가입 링크
+ *  - 우측 상단 '둘러보기'(게스트는 좌측 상단 '돌아가기') — 스크롤 없이 항상 보이게 둔다
  */
 
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
-  Dimensions,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -28,9 +29,8 @@ import { useAuthStore } from '@/src/store/useAuthStore';
 import { Colors } from '@/src/constants/colors';
 import { useLogin } from '@/src/features/auth/hooks';
 
-const { height: SCREEN_HEIGHT } = Dimensions.get('window');
-/** 상단 브랜딩 영역 비율 (시안: 353.59 / 884 ≈ 40%) */
-const HEADER_HEIGHT = Math.round(SCREEN_HEIGHT * 0.4);
+/** 상단 바로가기(둘러보기·돌아가기) 줄 높이 — 로고 영역은 이 아래에서 시작한다. */
+const TOP_BAR_HEIGHT = 56;
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -44,6 +44,19 @@ export default function LoginScreen() {
       Alert.alert('진입 실패', '잠시 후 다시 시도해주세요.');
     }
   };
+
+  // Android는 edge-to-edge라 키보드가 떠도 창이 줄지 않고, KeyboardAvoidingView는 키보드를 닫은 뒤 여백을 남긴다.
+  // 키보드 높이를 직접 받아 화면 아래를 비운다 — 로고 영역(flex)이 줄고 폼은 키보드 위에 남는다.
+  const [androidKeyboardHeight, setAndroidKeyboardHeight] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'android') return;
+    const show = Keyboard.addListener('keyboardDidShow', (e) => setAndroidKeyboardHeight(e.endCoordinates.height));
+    const hide = Keyboard.addListener('keyboardDidHide', () => setAndroidKeyboardHeight(0));
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
   // ── 폼 상태 ──
   const [email, setEmail] = useState('');
@@ -63,41 +76,60 @@ export default function LoginScreen() {
   };
 
   return (
-    <View style={styles.container}>
-      {isGuest && (
-        <TouchableOpacity
-          onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)')}
-          style={{ paddingTop: insets.top, paddingHorizontal: 24 }}
-          accessibilityRole="button"
-        >
-          <Text style={{ color: '#FFFFFF' }}>게스트 화면으로 돌아가기</Text>
-        </TouchableOpacity>
-      )}
-      {/* ── 상단 40%: 브랜딩 영역 (DCU Blue) ── */}
-      <View style={styles.headerSection}>
+    // iOS: 화면 전체를 감싼 KeyboardAvoidingView가 키보드 높이만큼 아래를 비운다. Android는 위 키보드 높이로 처리.
+    <KeyboardAvoidingView
+      style={[styles.container, { paddingBottom: androidKeyboardHeight }]}
+      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    >
+      {/* ── 상단: 브랜딩 영역 (DCU Blue) — 남는 공간만큼 ── */}
+      <View style={[styles.headerSection, { paddingTop: insets.top + TOP_BAR_HEIGHT }]}>
         {/* 장식용 블러 원 — 시안의 Background Decorative Element */}
         <View style={styles.decorCircle} />
         <View style={styles.decorCircleSmall} />
 
-        {/* 브랜드 아이콘 + 텍스트 */}
-        <View style={styles.brandContainer}>
-          {/* 노란 아이콘 배경 — 시안의 64x64 노란 사각형 */}
-          <View style={styles.iconWrapper}>
-            <Feather name="bell" size={28} color="#00175B" />
-          </View>
+        {/* 브랜드 아이콘 + 텍스트 — 공간이 줄면(키보드) 상단 바로가기와 겹치지 않고 이 영역 안에서 잘린다 */}
+        <View style={styles.brandArea}>
+          <View style={styles.brandContainer}>
+            {/* 노란 아이콘 배경 — 시안의 64x64 노란 사각형 */}
+            <View style={styles.iconWrapper}>
+              <Feather name="bell" size={28} color="#00175B" />
+            </View>
 
-          <Text style={styles.logoText}>Cathori</Text>
-          <Text style={styles.taglineText}>
-            관심 공지를 편하게, 놓치지 않고
-          </Text>
+            <Text style={styles.logoText}>Cathori</Text>
+            <Text style={styles.taglineText}>
+              관심 공지를 편하게, 놓치지 않고
+            </Text>
+          </View>
         </View>
       </View>
 
+      {/* ── 상단 바로가기: 회원 아님 → 둘러보기, 게스트 → 게스트 화면으로 돌아가기 ── */}
+      {isGuest ? (
+        <TouchableOpacity
+          onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)')}
+          style={[styles.topAction, styles.topActionLeft, { top: insets.top }]}
+          accessibilityRole="button"
+          hitSlop={8}
+        >
+          <Feather name="chevron-left" size={18} color={Colors.onPrimary} />
+          <Text style={styles.topActionText}>게스트 화면으로 돌아가기</Text>
+        </TouchableOpacity>
+      ) : (
+        <TouchableOpacity
+          onPress={enterGuest}
+          disabled={isLoading}
+          style={[styles.topAction, styles.topActionRight, { top: insets.top }]}
+          accessibilityRole="button"
+          accessibilityLabel="가입 없이 둘러보기"
+          hitSlop={8}
+        >
+          <Text style={styles.topActionText}>둘러보기</Text>
+          <Feather name="chevron-right" size={18} color={Colors.onPrimary} />
+        </TouchableOpacity>
+      )}
+
       {/* ── 하단 60%: Auth Sheet ── */}
-      <KeyboardAvoidingView
-        style={styles.sheetSection}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-      >
+      <View style={styles.sheetSection}>
         {/* 상단 핸들 — 시안의 Accessibility Notch */}
         <View style={styles.sheetHandle} />
 
@@ -182,49 +214,30 @@ export default function LoginScreen() {
               )}
             </TouchableOpacity>
 
-            {/* 비밀번호 찾기 (PRD F-02) */}
-            <TouchableOpacity
-              style={styles.forgotPasswordButton}
-              activeOpacity={0.6}
-              onPress={() => router.push('/password-reset' as never)}
-            >
-              <Text style={styles.forgotPasswordText}>비밀번호를 잊으셨나요?</Text>
-            </TouchableOpacity>
-          </View>
-
-          {/* ── "또는" 디바이더 ── */}
-          <View style={styles.dividerRow}>
-            <View style={styles.dividerLine} />
-            <View style={styles.dividerTextContainer}>
-              <Text style={styles.dividerText}>또는</Text>
+            {/* 비밀번호 찾기 (PRD F-02) · 회원가입 — 주 동작(로그인)보다 가볍게 한 줄 링크 */}
+            <View style={styles.linkRow}>
+              <TouchableOpacity
+                activeOpacity={0.6}
+                disabled={isLoading}
+                hitSlop={8}
+                onPress={() => router.push('/password-reset' as never)}
+              >
+                <Text style={styles.linkText}>비밀번호 찾기</Text>
+              </TouchableOpacity>
+              <Text style={styles.linkSeparator}>·</Text>
+              <TouchableOpacity
+                activeOpacity={0.6}
+                disabled={isLoading}
+                hitSlop={8}
+                onPress={() => router.push('/register' as never)}
+              >
+                <Text style={styles.linkText}>회원가입</Text>
+              </TouchableOpacity>
             </View>
-            <View style={styles.dividerLine} />
-          </View>
-
-          {/* ── 하단 액션 링크 ── */}
-          <View style={styles.actionLinks}>
-            {/* 회원가입 버튼 (아웃라인) */}
-            <TouchableOpacity
-              style={styles.registerButton}
-              activeOpacity={0.7}
-              disabled={isLoading}
-              onPress={() => router.push('/register' as never)}
-            >
-              <Text style={styles.registerButtonText}>회원가입</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={styles.guestButton}
-              activeOpacity={0.5}
-              disabled={isLoading}
-              onPress={enterGuest}
-            >
-              <Text style={styles.guestButtonText}>게스트로 둘러보기</Text>
-            </TouchableOpacity>
           </View>
         </ScrollView>
-      </KeyboardAvoidingView>
-    </View>
+      </View>
+    </KeyboardAvoidingView>
   );
 }
 
@@ -236,7 +249,11 @@ const styles = StyleSheet.create({
 
   // ─── 상단 브랜딩 영역 ─────────────────────────────────
   headerSection: {
-    height: HEADER_HEIGHT,
+    flex: 1,
+    overflow: 'hidden',
+  },
+  brandArea: {
+    flex: 1,
     justifyContent: 'center',
     alignItems: 'center',
     overflow: 'hidden',
@@ -300,9 +317,31 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
 
+  // ─── 상단 바로가기 ────────────────────────────────────
+  topAction: {
+    position: 'absolute',
+    height: TOP_BAR_HEIGHT,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 2,
+  },
+  topActionLeft: {
+    left: 16,
+  },
+  topActionRight: {
+    right: 20,
+  },
+  topActionText: {
+    fontFamily: 'Pretendard',
+    fontSize: 15,
+    fontWeight: '600',
+    color: Colors.onPrimary,
+  },
+
   // ─── 하단 Auth Sheet ──────────────────────────────────
+  // 폼 높이만큼만 차지하고, 키보드 등으로 공간이 부족하면 줄어들며 스크롤된다.
   sheetSection: {
-    flex: 1,
+    flexShrink: 1,
     backgroundColor: '#F9F9F9', // 시안: Auth Sheet 배경
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
@@ -326,14 +365,12 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
   sheetScroll: {
-    flex: 1,
+    flexGrow: 0,
   },
   sheetContent: {
     paddingHorizontal: 32,
     paddingTop: 28,
     paddingBottom: 14,
-    justifyContent: 'space-between',
-    flexGrow: 1,
   },
 
   // ─── 폼 섹션 ──────────────────────────────────────────
@@ -410,69 +447,24 @@ const styles = StyleSheet.create({
     lineHeight: 18,
   },
 
-  // ─── 디바이더 ─────────────────────────────────────────
-  dividerRow: {
+  // ─── 보조 링크 (비밀번호 찾기 · 회원가입) ─────────────
+  linkRow: {
     flexDirection: 'row',
-    alignItems: 'center',
-    marginVertical: 32,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#C5C5D44D', // 시안: 30% 투명도 separator
-  },
-  dividerTextContainer: {
-    paddingHorizontal: 16,
-  },
-  dividerText: {
-    fontFamily: 'Pretendard',
-    fontSize: 12,
-    fontWeight: '600',
-    color: '#C5C5D4', // 시안: separator 색상
-    letterSpacing: 0.6,
-  },
-
-  forgotPasswordButton: {
-    alignSelf: 'center',
-    paddingVertical: 4,
-  },
-  forgotPasswordText: {
-    fontFamily: 'Pretendard',
-    fontSize: 13,
-    fontWeight: '500',
-    color: Colors.textSecondary,
-    textDecorationLine: 'underline',
-  },
-
-  // ─── 하단 액션 링크 ───────────────────────────────────
-  actionLinks: {
-    gap: 16,
-  },
-  registerButton: {
-    height: 56,
-    borderRadius: 12,
-    borderWidth: 2,
-    borderColor: Colors.primary, // 시안: DCU Blue 아웃라인
     justifyContent: 'center',
     alignItems: 'center',
+    gap: 12,
+    marginTop: 8,
   },
-  registerButtonText: {
-    fontFamily: 'Pretendard',
-    fontSize: 15,
-    fontWeight: '700',
-    color: Colors.primary,
-    lineHeight: 23,
-  },
-  guestButton: {
-    paddingVertical: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  guestButtonText: {
+  linkText: {
     fontFamily: 'Pretendard',
     fontSize: 14,
-    fontWeight: '500',
-    color: '#44465299', // 시안: 60% opacity textSecondary
-    lineHeight: 20,
+    fontWeight: '600',
+    color: Colors.textSecondary,
+    paddingVertical: 4,
+  },
+  linkSeparator: {
+    fontFamily: 'Pretendard',
+    fontSize: 14,
+    color: Colors.formLabel,
   },
 });

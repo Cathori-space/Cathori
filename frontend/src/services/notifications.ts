@@ -8,11 +8,10 @@
  *    → { hasUnread } (읽지 않은 알림 존재 여부)
  *  - PATCH  /api/notifications/{alertHistoryId}/read
  *    → 204 No Content
+ *  - PATCH  /api/notifications/notices/{noticeId}/read
+ *    → 204 No Content (푸시로 선택한 알림 읽음 처리)
  *  - DELETE /api/notifications/{alertHistoryId}
  *    → 204 No Content
- *
- * ⚠️ 백엔드 GET /api/notifications가 아직 미구현이라 현재는 mock으로 동작한다.
- *    실제 연동 시 아래 USE_MOCK 플래그만 false로 바꾸면 된다. (호출부 수정 불필요)
  */
 
 import { fetchNotificationsMock } from '@/src/mocks/notifications';
@@ -39,8 +38,10 @@ interface FetchNotificationsParams {
 /** 실제 백엔드 호출 — GET /api/notifications */
 async function fetchNotificationsReal(
   { cursor, size = NOTIFICATIONS_PAGE_SIZE }: FetchNotificationsParams,
+  signal?: AbortSignal,
 ): Promise<NotificationPage> {
   const { data } = await apiClient.get<NotificationPage>('/api/notifications', {
+    signal,
     // cursor가 null/undefined면 파라미터 자체를 보내지 않음 → 첫 페이지
     params: { cursor: cursor ?? undefined, size },
   });
@@ -54,17 +55,18 @@ async function fetchNotificationsReal(
  */
 export async function fetchNotifications(
   params: FetchNotificationsParams = {},
+  signal?: AbortSignal,
 ): Promise<NotificationPage> {
-  return USE_MOCK ? fetchNotificationsMock(params) : fetchNotificationsReal(params);
+  return USE_MOCK ? fetchNotificationsMock(params) : fetchNotificationsReal(params, signal);
 }
 
 /**
  * 인증 사용자의 미읽음 알림 존재 여부 조회
  * GET /api/notifications/unread-exists
  */
-export async function fetchUnreadNotificationStatus(): Promise<UnreadNotificationStatus> {
+export async function fetchUnreadNotificationStatus(signal?: AbortSignal): Promise<UnreadNotificationStatus> {
   const { data } = await apiClient.get<UnreadNotificationStatus>(
-    '/api/notifications/unread-exists',
+    '/api/notifications/unread-exists', { signal },
   );
   return data;
 }
@@ -75,6 +77,16 @@ export async function fetchUnreadNotificationStatus(): Promise<UnreadNotificatio
  */
 export async function markNotificationRead(alertHistoryId: number): Promise<void> {
   await apiClient.patch(`/api/notifications/${alertHistoryId}/read`);
+}
+
+/**
+ * 인증 사용자가 푸시로 선택한 공지의 알림 읽음 처리
+ * PATCH /api/notifications/notices/{noticeId}/read
+ */
+export async function markNotificationReadByNoticeId(
+  noticeId: number,
+): Promise<void> {
+  await apiClient.patch(`/api/notifications/notices/${noticeId}/read`);
 }
 
 /**

@@ -9,14 +9,16 @@
 
 import { Feather } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Keyboard,
   KeyboardAvoidingView,
   Modal,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -26,10 +28,19 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useAuthStore } from '@/src/store/useAuthStore';
 import { Colors } from '@/src/constants/colors';
-import { DEPARTMENTS } from '@/src/constants/departments';
 import { useEmailVerification, useRegister } from '@/src/features/auth/hooks';
+import { getDepartmentOptions, NO_SECOND_MAJOR } from '@/src/features/auth/utils/departmentOptions';
+import {
+  PASSWORD_RULE_ERROR,
+  PASSWORD_RULE_TEXT,
+  isValidPassword,
+} from '@/src/features/auth/passwordPolicy';
 import { SubHeader } from '@/src/shared/components';
+
+/** 가입 가능한 학교 이메일 도메인 (서버 auth.email.allowed-domains와 같다) */
+const SCHOOL_EMAIL_DOMAIN = '@catholic.ac.kr';
 
 /** 학년 옵션 */
 const GRADE_OPTIONS = [1, 2, 3, 4] as const;
@@ -37,15 +48,19 @@ const GRADE_OPTIONS = [1, 2, 3, 4] as const;
 /** 재학 상태 옵션 */
 const STATUS_OPTIONS = ['재학', '휴학'] as const;
 
-const isValidPassword = (pw: string) =>
-  pw.length >= 8 && /[a-zA-Z]/.test(pw) && /[0-9]/.test(pw) && /[^a-zA-Z0-9]/.test(pw);
-
 export default function RegisterScreen() {
   const router = useRouter();
+  const handleBack = () => {
+    if (useAuthStore.getState().status === 'guest') router.dismissTo('/(tabs)');
+    else if (router.canGoBack()) router.back();
+    else router.replace('/login');
+  };
   const insets = useSafeAreaInsets();
 
   // ── 폼 상태 ──
-  const [email, setEmail] = useState('');
+  // 아이디만 입력받고 학교 도메인은 고정 — 가입은 @catholic.ac.kr만 허용된다
+  const [emailId, setEmailId] = useState('');
+  const email = emailId ? `${emailId}${SCHOOL_EMAIL_DOMAIN}` : '';
   const [verificationCode, setVerificationCode] = useState('');
   const [password, setPassword] = useState('');
   const [major1, setMajor1] = useState('');
@@ -54,6 +69,8 @@ export default function RegisterScreen() {
   const [selectedStatus, setSelectedStatus] = useState<string>('재학');
   const [passwordError, setPasswordError] = useState('');
   const [dropdownTarget, setDropdownTarget] = useState<'major1' | 'major2' | null>(null);
+  const [departmentQuery, setDepartmentQuery] = useState('');
+  const departmentOptions = getDepartmentOptions(departmentQuery, dropdownTarget === 'major2');
 
   const flatListRef = useRef<FlatList<string>>(null);
   const dropdownScrollIdx = useRef(0);
@@ -65,6 +82,9 @@ export default function RegisterScreen() {
   /** 인증번호 전송 핸들러 */
   const handleSendVerification = () => {
     if (!email.trim()) return;
+    // 재발송이면 이전 번호와 "5회 초과" 같은 지난 안내를 지운다
+    setVerificationCode('');
+    emailVerification.resetErrors();
     emailVerification.sendVerification({ email: email.trim() });
   };
 
@@ -80,34 +100,40 @@ export default function RegisterScreen() {
   const handlePasswordChange = (text: string) => {
     setPassword(text);
     if (text.length > 0 && !isValidPassword(text)) {
-      setPasswordError('8자 이상, 영문·숫자·특수문자를 모두 포함해야 합니다.');
+      setPasswordError(PASSWORD_RULE_ERROR);
     } else {
       setPasswordError('');
     }
   };
 
   const openDropdown = (target: 'major1' | 'major2') => {
-    const list: string[] = target === 'major2'
-      ? ['선택 안 함', ...DEPARTMENTS]
-      : [...DEPARTMENTS];
+    const list = getDepartmentOptions('', target === 'major2');
     const current = target === 'major1' ? major1 : major2;
-    const search = target === 'major2' && current === '' ? '선택 안 함' : current;
+    const search = target === 'major2' && current === '' ? NO_SECOND_MAJOR : current;
     const idx = list.indexOf(search);
     dropdownScrollIdx.current = Math.max(0, idx);
+    setDepartmentQuery('');
     setDropdownTarget(target);
   };
 
-  const closeDropdown = () => setDropdownTarget(null);
+  const closeDropdown = () => {
+    Keyboard.dismiss();
+    setDropdownTarget(null);
+  };
 
-  useEffect(() => {
-    if (dropdownTarget === null) return;
-    const idx = dropdownScrollIdx.current;
-    if (idx <= 0) return;
-    const timer = setTimeout(() => {
-      flatListRef.current?.scrollToIndex({ index: idx, animated: false });
-    }, 50);
-    return () => clearTimeout(timer);
-  }, [dropdownTarget]);
+  const handleDepartmentSearch = (query: string) => {
+    dropdownScrollIdx.current = 0;
+    setDepartmentQuery(query);
+    flatListRef.current?.scrollToOffset({ offset: 0, animated: false });
+  };
+
+  const scrollToSelectedDepartment = () => {
+    if (departmentOptions.length === 0) return;
+    flatListRef.current?.scrollToIndex({
+      index: Math.min(dropdownScrollIdx.current, departmentOptions.length - 1),
+      animated: false,
+    });
+  };
 
   /** 완료 버튼 — 회원가입 + 자동 로그인 */
   const handleComplete = () => {
@@ -117,7 +143,7 @@ export default function RegisterScreen() {
       return;
     }
     if (!isValidPassword(password)) {
-      Alert.alert('알림', '비밀번호는 8자 이상, 영문·숫자·특수문자를 모두 포함해야 합니다.');
+      Alert.alert('알림', PASSWORD_RULE_ERROR);
       return;
     }
     if (!major1.trim()) {
@@ -145,7 +171,7 @@ export default function RegisterScreen() {
   return (
     <View style={styles.container}>
       {/* ── SubHeader (absolute) ── */}
-      <SubHeader title="회원가입" />
+      <SubHeader onBack={handleBack} title="회원가입" />
 
       {/* ── Main (스크롤) ── */}
       <KeyboardAvoidingView
@@ -184,16 +210,18 @@ export default function RegisterScreen() {
               <View style={styles.emailRow}>
                 <View style={[styles.inputContainer, styles.emailInput]}>
                   <TextInput
-                    style={styles.textInput}
-                    placeholder="@catholic.ac.kr"
+                    style={[styles.textInput, styles.emailIdInput]}
+                    placeholder="이메일 아이디"
                     placeholderTextColor="#9CA3AF"
                     keyboardType="email-address"
                     autoCapitalize="none"
                     autoCorrect={false}
-                    value={email}
-                    onChangeText={setEmail}
+                    value={emailId}
+                    // 전체 주소를 붙여 넣어도 @ 앞의 아이디만 남긴다
+                    onChangeText={(text) => setEmailId(text.split('@')[0].replace(/\s/g, ''))}
                     editable={!emailVerification.isVerified && !emailVerification.isSending}
                   />
+                  <Text style={styles.emailDomain}>{SCHOOL_EMAIL_DOMAIN}</Text>
                 </View>
               </View>
               {/* 인증번호 전송 버튼 */}
@@ -203,7 +231,7 @@ export default function RegisterScreen() {
                   (emailVerification.isVerified || !email.trim()) && styles.buttonDisabled,
                 ]}
                 activeOpacity={0.85}
-                disabled={emailVerification.isVerified || !email.trim() || emailVerification.isSending}
+                disabled={emailVerification.isVerified || !email.trim() || emailVerification.isSending || emailVerification.isVerifying}
                 onPress={handleSendVerification}
               >
                 {emailVerification.isSending ? (
@@ -239,7 +267,11 @@ export default function RegisterScreen() {
                       maxLength={6}
                       value={verificationCode}
                       onChangeText={handleVerify}
-                      editable={!emailVerification.isVerified && !emailVerification.isVerifying}
+                      editable={
+                        !emailVerification.isVerified
+                        && !emailVerification.isVerifying
+                        && !emailVerification.isExpired
+                      }
                     />
                   </View>
                   {/* 타이머 표시 */}
@@ -276,7 +308,7 @@ export default function RegisterScreen() {
               </View>
               <View style={styles.passwordRulesContainer}>
                 <Text style={styles.passwordRule}>
-                  • 8자 이상, 영문·숫자·특수문자 포함
+                  • {PASSWORD_RULE_TEXT}
                 </Text>
               </View>
               <View style={styles.inputContainer}>
@@ -421,36 +453,67 @@ export default function RegisterScreen() {
         transparent
         animationType="fade"
         onRequestClose={closeDropdown}
+        onShow={scrollToSelectedDepartment}
       >
-        <TouchableOpacity
+        <KeyboardAvoidingView
           style={styles.modalOverlay}
-          activeOpacity={1}
-          onPress={closeDropdown}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
-          <View
-            style={styles.dropdownContainer}
-            onStartShouldSetResponder={() => true}
-          >
+          <Pressable
+            style={StyleSheet.absoluteFillObject}
+            onPress={closeDropdown}
+            accessibilityRole="button"
+            accessibilityLabel="학과 선택 닫기"
+          />
+          <View style={styles.dropdownContainer}>
+            <View style={styles.departmentSearch}>
+              <Feather name="search" size={18} color={Colors.textSecondary} />
+              <TextInput
+                style={styles.departmentSearchInput}
+                value={departmentQuery}
+                onChangeText={handleDepartmentSearch}
+                placeholder="학과명 검색"
+                accessibilityLabel="학과 검색"
+                autoCorrect={false}
+                autoCapitalize="none"
+                returnKeyType="search"
+              />
+              {departmentQuery.length > 0 && (
+                <TouchableOpacity
+                  style={styles.departmentSearchClear}
+                  onPress={() => handleDepartmentSearch('')}
+                  accessibilityRole="button"
+                  accessibilityLabel="학과 검색어 지우기"
+                >
+                  <Feather name="x" size={18} color={Colors.textSecondary} />
+                </TouchableOpacity>
+              )}
+            </View>
             <FlatList
               ref={flatListRef}
-              data={dropdownTarget === 'major2' ? ['선택 안 함', ...DEPARTMENTS] : [...DEPARTMENTS]}
+              data={departmentOptions}
               keyExtractor={(item) => item}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              ListEmptyComponent={<Text style={styles.departmentEmpty}>검색 결과가 없어요</Text>}
               getItemLayout={(_, index) => ({ length: 48, offset: 48 * index, index })}
               renderItem={({ item }) => {
                 const isSelected =
                   dropdownTarget === 'major1'
                     ? item === major1
-                    : item === '선택 안 함'
+                    : item === NO_SECOND_MAJOR
                     ? major2 === ''
                     : item === major2;
                 return (
                   <TouchableOpacity
                     style={[styles.dropdownItem, isSelected && styles.dropdownItemSelected]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isSelected }}
                     onPress={() => {
                       if (dropdownTarget === 'major1') {
                         setMajor1(item);
                       } else {
-                        setMajor2(item === '선택 안 함' ? '' : item);
+                        setMajor2(item === NO_SECOND_MAJOR ? '' : item);
                       }
                       closeDropdown();
                     }}
@@ -463,7 +526,7 @@ export default function RegisterScreen() {
               }}
             />
           </View>
-        </TouchableOpacity>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* ── BottomNavBar (absolute) ── */}
@@ -473,7 +536,7 @@ export default function RegisterScreen() {
           <TouchableOpacity
             style={styles.prevButton}
             activeOpacity={0.7}
-            onPress={() => router.back()}
+            onPress={handleBack}
           >
             <Feather name="chevron-left" size={18} color="#444652" />
             <Text style={styles.prevButtonText}>이전</Text>
@@ -597,7 +660,17 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   emailInput: {
-    // 이메일 입력은 전체 너비
+    // 이메일 입력은 전체 너비 — 아이디 입력 + 고정 도메인
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  emailIdInput: {
+    flex: 1,
+  },
+  emailDomain: {
+    fontFamily: 'Pretendard',
+    fontSize: 14,
+    color: Colors.textSecondary,
   },
   codeInputRow: {
     flexDirection: 'row',
@@ -845,7 +918,36 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     borderRadius: 16,
     maxHeight: 320,
+    flexShrink: 1,
     overflow: 'hidden',
+  },
+  departmentSearch: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    gap: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: Colors.separator,
+  },
+  departmentSearchInput: {
+    flex: 1,
+    minHeight: 52,
+    fontFamily: 'Pretendard',
+    fontSize: 14,
+    color: Colors.textPrimary,
+  },
+  departmentSearchClear: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  departmentEmpty: {
+    padding: 24,
+    textAlign: 'center',
+    fontFamily: 'Pretendard',
+    fontSize: 14,
+    color: Colors.textSecondary,
   },
   dropdownItem: {
     height: 48,

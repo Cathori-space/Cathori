@@ -65,6 +65,11 @@ public class AlertHistoryRepositoryImpl implements AlertHistoryRepository {
     }
 
     @Override
+    public Optional<AlertHistory> findByUserIdAndNoticeId(Long userId, Long noticeId) {
+        return jpaRepository.findByUserIdAndNoticeId(userId, noticeId);
+    }
+
+    @Override
     public boolean existsUnreadSuccessByUserId(Long userId) {
         return jpaRepository.existsByUserIdAndAlarmStatusAndIsReadFalse(userId, "SUCCESS");
     }

@@ -1,4 +1,7 @@
 name: Deploy to AWS
+concurrency:
+  group: cathori-production-deploy
+  cancel-in-progress: false
 
 on:
   workflow_dispatch:

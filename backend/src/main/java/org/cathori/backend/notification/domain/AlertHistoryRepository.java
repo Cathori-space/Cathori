@@ -23,6 +23,8 @@ public interface AlertHistoryRepository {
 
     Optional<AlertHistory> findByIdAndUserId(Long id, Long userId);
 
+    Optional<AlertHistory> findByUserIdAndNoticeId(Long userId, Long noticeId);
+
     boolean existsUnreadSuccessByUserId(Long userId);
 
     void delete(AlertHistory alertHistory);

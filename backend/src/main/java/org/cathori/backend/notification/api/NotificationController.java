@@ -44,6 +44,15 @@ public class NotificationController {
         return ResponseEntity.noContent().build();
     }
 
+    @PatchMapping("/notices/{noticeId}/read")
+    public ResponseEntity<Void> markReadByNoticeId(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable Long noticeId
+    ) {
+        notificationService.markReadByNoticeId(userDetails.getUserId(), noticeId);
+        return ResponseEntity.noContent().build();
+    }
+
     @DeleteMapping("/{alertHistoryId}")
     public ResponseEntity<Void> delete(
             @AuthenticationPrincipal CustomUserDetails userDetails,

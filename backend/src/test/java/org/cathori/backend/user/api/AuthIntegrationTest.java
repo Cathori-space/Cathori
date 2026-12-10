@@ -4,25 +4,30 @@ import org.cathori.backend.IntegrationTestBase;
 import org.cathori.backend.security.JwtUtil;
 import org.cathori.backend.user.application.AuthService;
 import org.cathori.backend.user.application.NotificationPort;
-import org.cathori.backend.user.application.VerificationStore;
-import org.cathori.backend.user.application.VerifiedEmailStore;
+import org.cathori.backend.user.application.email.SendRateLimiter;
+import org.cathori.backend.user.application.email.VerificationCodeStore;
+import org.cathori.backend.user.application.email.VerificationPurpose;
+import org.cathori.backend.user.application.email.VerifiedEmailStore;
 import org.cathori.backend.user.api.dto.LoginRequest;
 import org.cathori.backend.user.api.dto.RegisterRequest;
 import org.cathori.backend.user.api.dto.ReissueRequest;
+import org.cathori.backend.user.api.dto.UpdateDeviceTokenRequest;
 import org.cathori.backend.user.infra.UserJpaRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -34,9 +39,11 @@ class AuthIntegrationTest extends IntegrationTestBase {
     ObjectMapper objectMapper;
     @Autowired AuthService authService;
     @Autowired VerifiedEmailStore verifiedEmailStore;
-    @Autowired VerificationStore verificationStore;
+    @Autowired VerificationCodeStore verificationCodeStore;
+    @Autowired SendRateLimiter sendRateLimiter;
     @Autowired UserJpaRepository userJpaRepository;
     @Autowired JwtUtil jwtUtil;
+    @Autowired JdbcTemplate jdbc;
     @MockitoBean
     NotificationPort notificationPort;
 
@@ -49,19 +56,20 @@ class AuthIntegrationTest extends IntegrationTestBase {
     @AfterEach
     void cleanup() {
         userJpaRepository.findByEmail(EMAIL).ifPresent(userJpaRepository::delete);
-        verifiedEmailStore.remove(EMAIL);
-        verificationStore.remove(EMAIL);
+        verifiedEmailStore.remove(VerificationPurpose.SIGNUP, EMAIL);
+        verificationCodeStore.remove(VerificationPurpose.SIGNUP, EMAIL);
+        sendRateLimiter.clear(EMAIL);
     }
 
     private void createVerifiedUser(String email, String password) {
-        verifiedEmailStore.markVerified(email);
+        verifiedEmailStore.markVerified(VerificationPurpose.SIGNUP, email);
         authService.register(new RegisterRequest(email, password, MAJOR, null, GRADE, STATUS));
     }
 
     @Test
     @DisplayName("A-1: 이메일 인증 완료 후 회원가입 성공 시 201과 userId/email 반환")
     void register_success() throws Exception {
-        verifiedEmailStore.markVerified(EMAIL);
+        verifiedEmailStore.markVerified(VerificationPurpose.SIGNUP, EMAIL);
 
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -89,7 +97,7 @@ class AuthIntegrationTest extends IntegrationTestBase {
     void register_duplicateEmail() throws Exception {
         createVerifiedUser(EMAIL, PASSWORD);
 
-        verifiedEmailStore.markVerified(EMAIL);
+        verifiedEmailStore.markVerified(VerificationPurpose.SIGNUP, EMAIL);
         mockMvc.perform(post("/api/auth/register")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(
@@ -181,22 +189,84 @@ class AuthIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("A-10: 로그아웃 시 204를 반환하고 기존 refreshToken을 폐기")
+    @DisplayName("A-10: 선행 토큰 반납 없이 로그아웃하면 FCM과 Refresh Token을 함께 삭제")
     void logout_success() throws Exception {
         createVerifiedUser(EMAIL, PASSWORD);
         MvcResult loginResult = login();
         String accessToken = extractField(loginResult, "accessToken");
         String refreshToken = extractField(loginResult, "refreshToken");
+        Long userId = userJpaRepository.findByEmail(EMAIL).orElseThrow().getId();
+
+        mockMvc.perform(put("/api/users/device-token")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new UpdateDeviceTokenRequest("registered-device"))))
+                .andExpect(status().isNoContent());
+        assertThat(jdbc.queryForObject("SELECT device_token FROM users WHERE id = ?", String.class, userId))
+                .isEqualTo("registered-device");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE user_id = ?", Integer.class, userId))
+                .isEqualTo(1);
 
         mockMvc.perform(post("/api/auth/logout")
                         .header("Authorization", "Bearer " + accessToken))
                 .andExpect(status().isNoContent());
+
+        assertThat(jdbc.queryForObject("SELECT device_token FROM users WHERE id = ?", String.class, userId)).isNull();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE user_id = ?", Integer.class, userId))
+                .isZero();
 
         mockMvc.perform(post("/api/auth/reissue")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(new ReissueRequest(refreshToken))))
                 .andExpect(status().isUnauthorized())
                 .andExpect(jsonPath("$.code").value("REFRESH_TOKEN_INVALID"));
+    }
+
+    @Test
+    @DisplayName("Refresh Token 삭제 실패 시 FCM 토큰도 함께 롤백")
+    void logout_rollsBackDeviceTokenWhenRefreshDeletionFails() throws Exception {
+        createVerifiedUser(EMAIL, PASSWORD);
+        String accessToken = extractField(login(), "accessToken");
+        Long userId = userJpaRepository.findByEmail(EMAIL).orElseThrow().getId();
+
+        mockMvc.perform(put("/api/users/device-token")
+                        .header("Authorization", "Bearer " + accessToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(new UpdateDeviceTokenRequest("registered-device"))))
+                .andExpect(status().isNoContent());
+        String refreshHash = jdbc.queryForObject("SELECT token FROM refresh_tokens WHERE user_id = ?", String.class, userId);
+
+        try {
+            jdbc.execute("""
+                    CREATE FUNCTION reject_test_refresh_deletion() RETURNS trigger LANGUAGE plpgsql AS $$
+                    BEGIN
+                        IF OLD.user_id = %d THEN
+                            RAISE EXCEPTION 'synthetic logout failure';
+                        END IF;
+                        RETURN OLD;
+                    END;
+                    $$
+                    """.formatted(userId));
+            jdbc.execute("""
+                    CREATE TRIGGER reject_test_refresh_deletion BEFORE DELETE ON refresh_tokens
+                    FOR EACH ROW EXECUTE FUNCTION reject_test_refresh_deletion()
+                    """);
+
+            mockMvc.perform(post("/api/auth/logout")
+                            .header("Authorization", "Bearer " + accessToken))
+                    .andExpect(status().isInternalServerError());
+
+            assertThat(jdbc.queryForObject("SELECT device_token FROM users WHERE id = ?", String.class, userId))
+                    .isEqualTo("registered-device");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE user_id = ?", Integer.class, userId))
+                    .isEqualTo(1);
+            assertThat(jdbc.queryForObject("SELECT token FROM refresh_tokens WHERE user_id = ?", String.class, userId))
+                    .isEqualTo(refreshHash);
+        } finally {
+            jdbc.execute("DROP TRIGGER IF EXISTS reject_test_refresh_deletion ON refresh_tokens");
+            jdbc.execute("DROP FUNCTION IF EXISTS reject_test_refresh_deletion()");
+            jdbc.update("DELETE FROM refresh_tokens WHERE user_id = ?", userId);
+        }
     }
 
     @Test
@@ -225,5 +295,39 @@ class AuthIntegrationTest extends IntegrationTestBase {
     private String extractField(MvcResult result, String field) throws Exception {
         JsonNode root = objectMapper.readTree(result.getResponse().getContentAsString());
         return root.get(field).asText();
+    }
+
+    @Test
+    @DisplayName("purpose 없이(1.0.1 앱) 비학교 도메인으로 인증번호 요청 시 400 USER_EMAIL_DOMAIN_NOT_ALLOWED")
+    void sendCode_nonSchoolDomainWithoutPurpose_rejected() throws Exception {
+        // given — purpose 필드가 없는 구버전 요청 본문
+        String body = "{\"email\":\"someone@gmail.com\"}";
+
+        // when & then — SIGNUP으로 처리되어 도메인 제한에 걸린다
+        mockMvc.perform(post("/api/auth/email/send")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("USER_EMAIL_DOMAIN_NOT_ALLOWED"));
+    }
+
+    @Test
+    @DisplayName("1분 안에 4번째 인증번호 요청은 429 EMAIL_SEND_TOO_FREQUENT")
+    void sendCode_fourthWithinMinute_tooManyRequests() throws Exception {
+        // given — 1분 안에 3번 보냈다
+        String body = "{\"email\":\"" + EMAIL + "\"}";
+        for (int i = 0; i < 3; i++) {
+            mockMvc.perform(post("/api/auth/email/send")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isOk());
+        }
+
+        // when & then
+        mockMvc.perform(post("/api/auth/email/send")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.code").value("EMAIL_SEND_TOO_FREQUENT"));
     }
 }

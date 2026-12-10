@@ -15,6 +15,16 @@ export const Colors = {
   background: '#F9F9F9',
   /** 카드 배경 */
   cardBg: '#FFFFFF',
+  /** 카드 테두리 */
+  cardBorder: '#ECEEF3',
+  /** 미읽음 알림 카드 배경 */
+  notificationUnreadBg: '#FFFBEA',
+  /** 미읽음 알림 카드 테두리 */
+  notificationUnreadBorder: '#F0CF63',
+  /** 미읽음 알림 배지 배경 */
+  notificationUnreadBadgeBg: '#FFF0B8',
+  /** 미읽음 알림 강조 텍스트 */
+  notificationUnreadText: '#765900',
   /** Today's Highlight 카드 배경 */
   highlightBg: '#FFDF9C',
 
@@ -67,6 +77,20 @@ export const Colors = {
   bookmarkInactive: '#CBD5E1',
   /** 즐겨찾기 선택 아이콘 */
   bookmarkActive: '#F59E0B',
+
+  // ─── 폼 (인증 화면 시안 값) ─────────────────────────────
+  /** 입력칸 배경 */
+  inputBg: '#F3F3F3',
+  /** 입력칸 placeholder */
+  inputPlaceholder: '#9CA3AF',
+  /** 폼 라벨·규칙 안내 */
+  formLabel: '#757684',
+  /** 오류 문구·아이콘 */
+  error: '#EF4444',
+  /** 성공 문구·아이콘 */
+  success: '#10B981',
+  /** Primary 버튼 위 글자 */
+  onPrimary: '#FFFFFF',
 
   // ─── 네비게이션 바 ─────────────────────────────────────
   /** 하단 NavBar 배경 (80% 흰색) */

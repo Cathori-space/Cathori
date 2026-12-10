@@ -34,6 +34,8 @@ public interface AlertHistoryJpaRepository extends JpaRepository<AlertHistory, L
 
     Optional<AlertHistory> findByIdAndUserId(Long id, Long userId);
 
+    Optional<AlertHistory> findByUserIdAndNoticeId(Long userId, Long noticeId);
+
     boolean existsByUserIdAndAlarmStatusAndIsReadFalse(Long userId, String alarmStatus);
 
     void deleteByUserId(Long userId);

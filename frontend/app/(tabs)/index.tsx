@@ -21,9 +21,12 @@ import {
   FlatList,
   RefreshControl,
   StyleSheet,
+  Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
 
+import { requireMembership } from '@/src/features/auth/requireMembership';
 import { CATEGORY_TABS } from '@/src/constants/categories';
 import { Colors } from '@/src/constants/colors';
 import {
@@ -34,6 +37,7 @@ import {
   useNotices,
   useToggleBookmark,
 } from '@/src/features/notices';
+import { ReviewPrompt } from '@/src/features/reviews';
 import { useRefreshTags } from '@/src/features/settings/hooks';
 import { EmptyState, MainHeader } from '@/src/shared/components';
 import { useAuthStore } from '@/src/store/useAuthStore';
@@ -46,6 +50,7 @@ const ESTIMATED_CARD_HEIGHT = 200;
 // ─── 리스트 헤더 별도 컴포넌트 ────────────────────────────────────────
 function FeedHeaderComponent() {
   const router = useRouter();
+  const isGuest = useAuthStore((s) => s.status === 'guest');
 
   // HomeScreen에서 props로 받지 않고 직접 구독 — 재마운트 원인 제거
   const selectedCategory = useNoticeFilterStore((s) => s.selectedCategory);
@@ -66,11 +71,26 @@ function FeedHeaderComponent() {
   }, [selectedTag, tagNames, toggleTag]);
 
   const handleAddPress = () => {
-    router.push('/settings/keywords' as never);
+    if (requireMembership('keyword')) router.push('/settings/keywords' as never);
   };
 
   return (
     <View>
+      {isGuest && (
+        <View style={styles.guestSignupGuide}>
+          <Text style={styles.guestSignupGuideText}>
+            가입하면 내 학과 공지도 함께 볼 수 있어요
+          </Text>
+          <TouchableOpacity
+            style={styles.guestLoginButton}
+            onPress={() => router.push('/login')}
+            accessibilityRole="button"
+          >
+            <Text style={styles.guestLoginButtonText}>로그인</Text>
+          </TouchableOpacity>
+        </View>
+      )}
+
       {/* Today's Highlight — 필터 무관, 첫 번째 마감일 공지 */}
 
       {/* 대분류 카테고리 탭 — 토글 방식 (재클릭 시 해제) */}
@@ -84,8 +104,9 @@ function FeedHeaderComponent() {
       <TagChipList
         tags={tagNames}
         selectedTag={selectedTag}
-        onSelect={toggleTag}
+        onSelect={(tag) => { if (requireMembership('keyword')) toggleTag(tag); }}
         onAddPress={handleAddPress}
+        addButtonLabel={isGuest ? '+ 관심 키워드 추가' : '+태그'}
       />
     </View>
   );
@@ -104,6 +125,7 @@ export default function HomeScreen() {
   const {
     data,
     isLoading,
+    isError,
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
@@ -163,6 +185,11 @@ export default function HomeScreen() {
     isLoading ? (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={Colors.primary} />
+      </View>
+    ) : isError ? (
+      <View style={styles.loadingContainer}>
+        <Text>공지를 불러오지 못했습니다.</Text>
+        <TouchableOpacity onPress={() => refetch()}><Text>다시 시도</Text></TouchableOpacity>
       </View>
     ) : (
       <EmptyState message="조건에 맞는 공지가 없습니다." />
@@ -224,6 +251,8 @@ export default function HomeScreen() {
           />
         }
       />
+
+      <ReviewPrompt />
     </View>
   );
 }
@@ -232,6 +261,39 @@ const styles = StyleSheet.create({
   screen: {
     flex: 1,
     backgroundColor: Colors.background,
+  },
+  guestSignupGuide: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    marginTop: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: Colors.summaryBg,
+  },
+  guestSignupGuideText: {
+    flex: 1,
+    fontFamily: 'Pretendard',
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '500',
+    color: Colors.primary,
+  },
+  guestLoginButton: {
+    flexShrink: 0,
+    minWidth: 44,
+    minHeight: 44,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  guestLoginButtonText: {
+    fontFamily: 'Pretendard',
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: '700',
+    color: Colors.primary,
   },
   highlightSection: {
     paddingTop: 16,

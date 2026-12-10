@@ -56,6 +56,14 @@ public class NotificationService {
     }
 
     @Transactional
+    public void markReadByNoticeId(Long userId, Long noticeId) {
+        AlertHistory alertHistory = alertHistoryRepository.findByUserIdAndNoticeId(userId, noticeId)
+                .orElseThrow(() -> new BusinessException(AlertErrorCode.ALERT_NOT_FOUND));
+        alertHistory.markRead();
+        alertHistoryRepository.save(alertHistory);
+    }
+
+    @Transactional
     public void deleteNotification(Long userId, Long alertHistoryId) {
         AlertHistory alertHistory = alertHistoryRepository.findByIdAndUserId(alertHistoryId, userId)
                 .orElseThrow(() -> new BusinessException(AlertErrorCode.ALERT_NOT_FOUND));

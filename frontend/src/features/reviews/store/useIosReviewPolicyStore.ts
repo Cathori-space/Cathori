@@ -34,8 +34,9 @@ export const useIosReviewPolicyStore = create<IosReviewPolicyState>()(
       partialize: (state) => ({
         requestAttemptedAt: state.requestAttemptedAt,
       }),
-      onRehydrateStorage: (state) => {
-        state.setHasHydrated(false);
+      onRehydrateStorage: () => {
+        // 하이드레이션 전에 set을 부르면 persist가 기본값을 먼저 저장해 저장값을 덮는다(#293).
+        // hasHydrated는 초기값 false로 충분하다.
         return (hydratedState) => {
           hydratedState?.setHasHydrated(true);
         };

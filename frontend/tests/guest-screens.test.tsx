@@ -37,6 +37,22 @@ describe('게스트 진입과 인증 화면 복귀', () => {
     expect(router.back).toHaveBeenCalled();
     expect(useAuthStore.getState().status).toBe('guest');
   });
+  it('로그인 화면의 비밀번호 찾기·회원가입 링크로 이동한다 (#299)', async () => {
+    const tree = await render(<LoginScreen />);
+    await pressText(tree, '비밀번호 찾기');
+    expect(router.push).toHaveBeenCalledWith('/password-reset');
+    await pressText(tree, '회원가입');
+    expect(router.push).toHaveBeenCalledWith('/register');
+  });
+  it('게스트의 로그인 화면에는 둘러보기 대신 좌측 돌아가기만 보이고 누르면 보던 화면으로 돌아간다 (#299)', async () => {
+    await guest();
+    const tree = await render(<LoginScreen />);
+    expect(textOf(tree)).not.toContain('게스트로 둘러보기');
+    await pressText(tree, '게스트 화면으로 돌아가기');
+    expect(router.back).toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().status).toBe('guest');
+  });
   it('게스트 로그인 화면에서 회원가입으로 이동할 수 있다', async () => {
     await guest();
     const tree = await render(<LoginScreen />);

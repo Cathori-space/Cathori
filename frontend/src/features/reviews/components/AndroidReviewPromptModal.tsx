@@ -12,12 +12,15 @@ import { Colors } from '@/src/constants/colors';
 interface AndroidReviewPromptModalProps {
   visible: boolean;
   onDismiss: () => void;
+  /** 있으면 '나중에' 대신 '종료하기' 글자 버튼을 보여 준다(뒤로가기로 뜬 경우). X·뒤로가기는 여전히 닫기만 한다. */
+  onExit?: () => void;
   onReviewPress: () => void;
 }
 
 export function AndroidReviewPromptModal({
   visible,
   onDismiss,
+  onExit,
   onReviewPress,
 }: AndroidReviewPromptModalProps) {
   return (
@@ -54,14 +57,25 @@ export function AndroidReviewPromptModal({
           </Text>
 
           <View style={styles.buttonRow}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              activeOpacity={0.75}
-              onPress={onDismiss}
-              style={styles.laterButton}
-            >
-              <Text style={styles.laterButtonText}>나중에</Text>
-            </TouchableOpacity>
+            {onExit ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                activeOpacity={0.6}
+                onPress={onExit}
+                style={styles.exitButton}
+              >
+                <Text style={styles.exitButtonText}>종료하기</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                accessibilityRole="button"
+                activeOpacity={0.75}
+                onPress={onDismiss}
+                style={styles.laterButton}
+              >
+                <Text style={styles.laterButtonText}>나중에</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               accessibilityRole="button"
               activeOpacity={0.85}
@@ -145,6 +159,20 @@ const styles = StyleSheet.create({
     fontFamily: 'Pretendard',
     fontSize: 15,
     fontWeight: '600',
+  },
+  // 글자 버튼: 리뷰 버튼과 무게를 나누되 테두리·배경 없이 둔다.
+  exitButton: {
+    flex: 1,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  exitButtonText: {
+    color: Colors.textSecondary,
+    fontFamily: 'Pretendard',
+    fontSize: 15,
+    fontWeight: '500',
+    textDecorationLine: 'underline',
   },
   reviewButton: {
     flex: 1.45,

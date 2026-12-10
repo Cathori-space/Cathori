@@ -10,6 +10,9 @@ import {
 } from '@/src/features/reviews/store/useAndroidReviewPolicyStore';
 import { useReviewSessionStore } from '@/src/features/reviews/store/useReviewSessionStore';
 
+/** 팝업이 뜬 경로 — 뒤로가기로 뜬 경우에만 '종료하기'를 보여 준다(#298). */
+export type AndroidReviewPromptTrigger = 'usage' | 'back';
+
 /** ReviewPrompt.android.tsx 전용 리뷰 상태와 메인 피드 포커스 처리를 관리한다. */
 export function useAndroidReviewPrompt() {
   const isFocused = useIsFocused();
@@ -30,10 +33,11 @@ export function useAndroidReviewPrompt() {
   );
 
   const [visible, setVisible] = useState(false);
+  const [trigger, setTrigger] = useState<AndroidReviewPromptTrigger>('usage');
   const visibleRef = useRef(false);
   const reviewPressInFlightRef = useRef(false);
 
-  const tryShowPrompt = useCallback((): boolean => {
+  const tryShowPrompt = useCallback((source: AndroidReviewPromptTrigger = 'usage'): boolean => {
     if (!isFocused || visibleRef.current) {
       return false;
     }
@@ -44,6 +48,7 @@ export function useAndroidReviewPrompt() {
 
     policy.markShown(now);
     visibleRef.current = true;
+    setTrigger(source);
     setVisible(true);
     return true;
   }, [isFocused]);
@@ -55,6 +60,12 @@ export function useAndroidReviewPrompt() {
     setVisible(false);
     useAndroidReviewPolicyStore.getState().recordDismiss();
   }, []);
+
+  // 뒤로가기로 뜬 팝업의 '종료하기' — 닫기(X·뒤로가기)와 달리 사용자가 하려던 종료를 이어 간다.
+  const handleExit = useCallback(() => {
+    handleDismiss();
+    BackHandler.exitApp();
+  }, [handleDismiss]);
 
   const handleReviewPress = useCallback(async () => {
     if (!visibleRef.current || reviewPressInFlightRef.current) return;
@@ -103,7 +114,7 @@ export function useAndroidReviewPrompt() {
       return;
     }
 
-    const timer = setTimeout(tryShowPrompt, remainingCooldownMs);
+    const timer = setTimeout(() => tryShowPrompt('usage'), remainingCooldownMs);
     return () => clearTimeout(timer);
   }, [
     automaticRequestDisabled,
@@ -120,7 +131,7 @@ export function useAndroidReviewPrompt() {
     useCallback(() => {
       const subscription = BackHandler.addEventListener(
         'hardwareBackPress',
-        tryShowPrompt,
+        () => tryShowPrompt('back'),
       );
 
       return () => subscription.remove();
@@ -129,7 +140,9 @@ export function useAndroidReviewPrompt() {
 
   return {
     visible,
+    trigger,
     handleDismiss,
+    handleExit,
     handleReviewPress,
   };
 }

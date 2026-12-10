@@ -69,13 +69,10 @@ jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
 jest.mock('expo-splash-screen', () => ({ preventAutoHideAsync: jest.fn(), hideAsync: jest.fn() }));
 jest.mock('expo-status-bar', () => ({ StatusBar: 'StatusBar' }));
 // 게스트 화면 검증에서는 스토어 리뷰의 네이티브 호출과 내비게이션 의존성을 대체한다.
+// 배럴(src/features/reviews/index.ts)이 내보내는 화면용 항목과 맞춘다 — 배럴 export가 바뀌면 여기도 함께 고친다(#292).
 jest.mock('@/src/features/reviews', () => ({
+  ReviewPrompt: () => null,
   useReviewSessionTimer: jest.fn(),
-  useIosReviewPrompt: jest.fn(),
-  useAndroidReviewPrompt: jest.fn(() => ({
-    visible: false, handleDismiss: jest.fn(), handleReviewPress: jest.fn(),
-  })),
-  AndroidReviewPromptModal: () => null,
   openStoreReviewPage: jest.fn(async () => {}),
 }));
 require('axios').default.defaults.adapter = jest.fn();

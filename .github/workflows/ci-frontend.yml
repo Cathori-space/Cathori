@@ -37,5 +37,10 @@ jobs:
 
       - run: npm ci
 
-      # ts-jest가 테스트가 불러오는 파일의 타입도 함께 검사한다.
+      # ts-jest는 테스트가 불러오는 파일만 보므로 전체 타입은 따로 검사한다.
+      - run: npx tsc --noEmit
+
+      # 경고는 통과, 오류만 실패로 본다.
+      - run: npm run lint
+
       - run: npm test

@@ -53,7 +53,7 @@ import { useAuthStore } from '@/src/store/useAuthStore';
 
 // ─── 상수 ──────────────────────────────────────────────────────────
 
-const APP_VERSION = Constants.expoConfig?.version ?? '1.0.2';
+const APP_VERSION = Constants.expoConfig?.version ?? '1.1.0';
 
 // 관심 태그/이벤트 알림 수신 토글 노출 여부 — 앱스토어 2.1 반려 대응으로 임시 비활성화 (#141).
 // API 연동 완료 후 true로 바꾸면 토글이 바로 노출/동작됨.

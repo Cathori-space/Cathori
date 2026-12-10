@@ -104,7 +104,7 @@ describe('회원 전용 가입 안내와 게스트 설정', () => {
     const tree = await render(<SettingsScreen />);
     const text = textOf(tree);
     ['게스트로 이용 중이에요', '로그인', '회원가입', '기타', '리뷰 남기기', '버전 정보'].forEach((label) => expect(text).toContain(label));
-    expect(text).toContain('1.0.2');
+    expect(text).toContain('1.1.0');
     ['가톨릭대 학생', member.email, member.major!, '로그아웃', '회원탈퇴', '공지 설정', '알림 설정', '시스템 알림 설정', '관심 공지 태그 설정', '권한 설정으로 이동'].forEach((label) => expect(text).not.toContain(label));
     expect(Notifications.getPermissionsAsync).not.toHaveBeenCalled();
     expect(transport).not.toHaveBeenCalled();

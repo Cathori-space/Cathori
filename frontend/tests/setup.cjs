@@ -64,7 +64,7 @@ jest.mock('@react-native-firebase/messaging', () => ({
   getMessaging: jest.fn(),
   getToken: jest.fn(async () => 'device'),
 }));
-jest.mock('expo-constants', () => ({ expoConfig: { version: '1.0.2' } }));
+jest.mock('expo-constants', () => ({ expoConfig: { version: '1.1.0' } }));
 jest.mock('expo-clipboard', () => ({ setStringAsync: jest.fn() }));
 jest.mock('expo-splash-screen', () => ({ preventAutoHideAsync: jest.fn(), hideAsync: jest.fn() }));
 jest.mock('expo-status-bar', () => ({ StatusBar: 'StatusBar' }));

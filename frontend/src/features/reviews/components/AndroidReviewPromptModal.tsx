@@ -12,12 +12,15 @@ import { Colors } from '@/src/constants/colors';
 interface AndroidReviewPromptModalProps {
   visible: boolean;
   onDismiss: () => void;
+  /** 있으면 '나중에' 자리에 같은 모양의 '종료하기' 버튼을 보여 준다(뒤로가기로 뜬 경우). X·뒤로가기는 여전히 닫기만 한다. */
+  onExit?: () => void;
   onReviewPress: () => void;
 }
 
 export function AndroidReviewPromptModal({
   visible,
   onDismiss,
+  onExit,
   onReviewPress,
 }: AndroidReviewPromptModalProps) {
   return (
@@ -54,14 +57,25 @@ export function AndroidReviewPromptModal({
           </Text>
 
           <View style={styles.buttonRow}>
-            <TouchableOpacity
-              accessibilityRole="button"
-              activeOpacity={0.75}
-              onPress={onDismiss}
-              style={styles.laterButton}
-            >
-              <Text style={styles.laterButtonText}>나중에</Text>
-            </TouchableOpacity>
+            {onExit ? (
+              <TouchableOpacity
+                accessibilityRole="button"
+                activeOpacity={0.75}
+                onPress={onExit}
+                style={styles.laterButton}
+              >
+                <Text style={styles.laterButtonText}>종료하기</Text>
+              </TouchableOpacity>
+            ) : (
+              <TouchableOpacity
+                accessibilityRole="button"
+                activeOpacity={0.75}
+                onPress={onDismiss}
+                style={styles.laterButton}
+              >
+                <Text style={styles.laterButtonText}>나중에</Text>
+              </TouchableOpacity>
+            )}
             <TouchableOpacity
               accessibilityRole="button"
               activeOpacity={0.85}

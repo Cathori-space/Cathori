@@ -4,7 +4,7 @@
  * 레이아웃:
  *  - 상단: DCU Blue 배경 + 블러 장식 + 브랜드 로고 — 폼이 차지하고 남는 공간만큼(#299)
  *  - 하단: 흰색 Auth Sheet (cornerRadius 24) + 로그인 폼 + 비밀번호 찾기·회원가입 링크
- *  - 우측 상단 '둘러보기'(게스트는 좌측 상단 '돌아가기') — 스크롤 없이 항상 보이게 둔다
+ *  - 우측 상단 '게스트로 둘러보기' — 스크롤 없이 항상 보이게 둔다
  */
 
 import { Feather } from '@expo/vector-icons';
@@ -36,6 +36,15 @@ export default function LoginScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const isGuest = useAuthStore((s) => s.status === 'guest');
+  /** 게스트는 이미 게스트 모드라 보던 화면(예: 설정)으로 돌아가고, 비회원은 게스트로 진입해 홈으로 간다. */
+  const browseAsGuest = () => {
+    if (isGuest) {
+      if (router.canGoBack()) router.back();
+      else router.replace('/(tabs)');
+      return;
+    }
+    void enterGuest();
+  };
   const enterGuest = async () => {
     try {
       await useAuthStore.getState().enterGuest();
@@ -103,30 +112,17 @@ export default function LoginScreen() {
         </View>
       </View>
 
-      {/* ── 상단 바로가기: 회원 아님 → 둘러보기, 게스트 → 게스트 화면으로 돌아가기 ── */}
-      {isGuest ? (
-        <TouchableOpacity
-          onPress={() => router.canGoBack() ? router.back() : router.replace('/(tabs)')}
-          style={[styles.topAction, styles.topActionLeft, { top: insets.top }]}
-          accessibilityRole="button"
-          hitSlop={8}
-        >
-          <Feather name="chevron-left" size={18} color={Colors.onPrimary} />
-          <Text style={styles.topActionText}>게스트 화면으로 돌아가기</Text>
-        </TouchableOpacity>
-      ) : (
-        <TouchableOpacity
-          onPress={enterGuest}
-          disabled={isLoading}
-          style={[styles.topAction, styles.topActionRight, { top: insets.top }]}
-          accessibilityRole="button"
-          accessibilityLabel="가입 없이 둘러보기"
-          hitSlop={8}
-        >
-          <Text style={styles.topActionText}>둘러보기</Text>
-          <Feather name="chevron-right" size={18} color={Colors.onPrimary} />
-        </TouchableOpacity>
-      )}
+      {/* ── 상단 바로가기: 게스트로 둘러보기 — 비회원은 게스트 진입 후 홈, 게스트는 보던 화면으로 복귀 ── */}
+      <TouchableOpacity
+        onPress={browseAsGuest}
+        disabled={isLoading}
+        style={[styles.topAction, { top: insets.top }]}
+        accessibilityRole="button"
+        hitSlop={8}
+      >
+        <Text style={styles.topActionText}>게스트로 둘러보기</Text>
+        <Feather name="chevron-right" size={20} color={Colors.onPrimary} />
+      </TouchableOpacity>
 
       {/* ── 하단 60%: Auth Sheet ── */}
       <View style={styles.sheetSection}>
@@ -320,21 +316,16 @@ const styles = StyleSheet.create({
   // ─── 상단 바로가기 ────────────────────────────────────
   topAction: {
     position: 'absolute',
+    right: 20,
     height: TOP_BAR_HEIGHT,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 2,
   },
-  topActionLeft: {
-    left: 16,
-  },
-  topActionRight: {
-    right: 20,
-  },
   topActionText: {
     fontFamily: 'Pretendard',
-    fontSize: 15,
-    fontWeight: '600',
+    fontSize: 17,
+    fontWeight: '700',
     color: Colors.onPrimary,
   },
 

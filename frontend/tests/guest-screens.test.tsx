@@ -26,14 +26,14 @@ async function guest() { await act(async () => { await useAuthStore.getState().e
 describe('게스트 진입과 인증 화면 복귀', () => {
   it('로그인 화면의 게스트 버튼으로 홈에 진입한다', async () => {
     const tree = await render(<LoginScreen />);
-    await pressText(tree, '둘러보기');
+    await pressText(tree, '게스트로 둘러보기');
     expect(useAuthStore.getState().status).toBe('guest');
     expect(router.replace).toHaveBeenCalledWith('/(tabs)');
   });
   it('게스트의 로그인 화면에서 뒤로 돌아가도 게스트 상태를 유지한다', async () => {
     await guest();
     const tree = await render(<LoginScreen />);
-    await pressText(tree, '게스트 화면으로 돌아가기');
+    await pressText(tree, '게스트로 둘러보기');
     expect(router.back).toHaveBeenCalled();
     expect(useAuthStore.getState().status).toBe('guest');
   });
@@ -44,11 +44,13 @@ describe('게스트 진입과 인증 화면 복귀', () => {
     await pressText(tree, '회원가입');
     expect(router.push).toHaveBeenCalledWith('/register');
   });
-  it('게스트의 로그인 화면에는 둘러보기 대신 돌아가기만 보인다 (#299)', async () => {
+  it('게스트의 로그인 화면에서 게스트로 둘러보기는 게스트 진입 없이 보던 화면으로 돌아간다 (#299)', async () => {
     await guest();
     const tree = await render(<LoginScreen />);
-    expect(textOf(tree)).toContain('게스트 화면으로 돌아가기');
-    expect(textOf(tree)).not.toContain('둘러보기');
+    await pressText(tree, '게스트로 둘러보기');
+    expect(router.back).toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(useAuthStore.getState().status).toBe('guest');
   });
   it('게스트 로그인 화면에서 회원가입으로 이동할 수 있다', async () => {
     await guest();
@@ -130,7 +132,7 @@ describe('회원 전용 가입 안내와 게스트 설정', () => {
     expect(router.push).toHaveBeenCalledWith(path);
     expect(useAuthStore.getState().status).toBe('guest');
     const authTree = await render(path === '/login' ? <LoginScreen /> : <RegisterScreen />);
-    await pressText(authTree, path === '/login' ? '게스트 화면으로 돌아가기' : '이전');
+    await pressText(authTree, path === '/login' ? '게스트로 둘러보기' : '이전');
     expect(useAuthStore.getState().status).toBe('guest');
     expect(textOf(tree)).toContain('게스트로 이용 중이에요');
     expect(transport).not.toHaveBeenCalled();

@@ -235,7 +235,7 @@ graph LR
 |**DB**<br>PostgreSQL|벡터 임베딩 확장(pgvector) 지원, 무료, 풍부한 한국어 레퍼런스|
 |**크롤링**<br>Jsoup (정적)|Spring과 동일 JVM, 학교 공지 페이지가 대부분 정적 HTML|
 |**AI 요약**<br>Gemini 2.5 Flash-Lite|한국어 품질 양호 + 무료 티어 + 이미지 멀티모달 지원|
-|**서버 호스팅**<br>NCP Cloud|캡스톤 지원 예산이 프리페이드 결제만 가능, 세금계산서 발행 지원|
+|**서버 호스팅**<br>NCP Cloud -> AWS Lightsail |캡스톤 지원 예산이 프리페이드 결제만 가능, 세금계산서 발행 지원 -> 지원 끝난 이후 이전|
 |**상태 관리**<br>Zustand|Redux 대비 보일러플레이트 최소화, RN과 궁합 양호|
 
 ---

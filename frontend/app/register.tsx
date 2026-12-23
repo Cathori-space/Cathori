@@ -30,11 +30,11 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 
 import { useAuthStore } from '@/src/store/useAuthStore';
 import { Colors } from '@/src/constants/colors';
+import { NewPasswordFields } from '@/src/features/auth/components';
 import { useEmailVerification, useRegister } from '@/src/features/auth/hooks';
 import { getDepartmentOptions, NO_SECOND_MAJOR } from '@/src/features/auth/utils/departmentOptions';
 import {
   PASSWORD_RULE_ERROR,
-  PASSWORD_RULE_TEXT,
   isValidPassword,
 } from '@/src/features/auth/passwordPolicy';
 import { SubHeader } from '@/src/shared/components';
@@ -67,7 +67,6 @@ export default function RegisterScreen() {
   const [major2, setMajor2] = useState('');
   const [selectedGrade, setSelectedGrade] = useState<number>(1);
   const [selectedStatus, setSelectedStatus] = useState<string>('재학');
-  const [passwordError, setPasswordError] = useState('');
   const [dropdownTarget, setDropdownTarget] = useState<'major1' | 'major2' | null>(null);
   const [departmentQuery, setDepartmentQuery] = useState('');
   const departmentOptions = getDepartmentOptions(departmentQuery, dropdownTarget === 'major2');
@@ -93,16 +92,6 @@ export default function RegisterScreen() {
     setVerificationCode(code);
     if (code.length === 6) {
       emailVerification.verify({ email: email.trim(), code });
-    }
-  };
-
-  /** 비밀번호 실시간 유효성 검증 핸들러 */
-  const handlePasswordChange = (text: string) => {
-    setPassword(text);
-    if (text.length > 0 && !isValidPassword(text)) {
-      setPasswordError(PASSWORD_RULE_ERROR);
-    } else {
-      setPasswordError('');
     }
   };
 
@@ -302,32 +291,11 @@ export default function RegisterScreen() {
             )}
 
             {/* 3. 비밀번호 섹션 */}
-            <View style={styles.sectionGroup}>
-              <View style={styles.labelContainer}>
-                <Text style={styles.sectionLabel}>비밀번호</Text>
-              </View>
-              <View style={styles.passwordRulesContainer}>
-                <Text style={styles.passwordRule}>
-                  • {PASSWORD_RULE_TEXT}
-                </Text>
-              </View>
-              <View style={styles.inputContainer}>
-                <TextInput
-                  style={styles.textInput}
-                  placeholder="비밀번호 입력"
-                  placeholderTextColor="#9CA3AF"
-                  secureTextEntry
-                  value={password}
-                  onChangeText={handlePasswordChange}
-                />
-              </View>
-              {passwordError ? (
-                <View style={styles.errorContainer}>
-                  <Feather name="alert-circle" size={14} color="#EF4444" />
-                  <Text style={styles.errorText}>{passwordError}</Text>
-                </View>
-              ) : null}
-            </View>
+            <NewPasswordFields
+              password={password}
+              onChangePassword={setPassword}
+              showConfirmation={false}
+            />
 
             {/* 4. 전공 선택 섹션 */}
             <View style={styles.sectionGroup}>
@@ -732,17 +700,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '500',
     color: '#10B981',
-    lineHeight: 18,
-  },
-
-  // ─── 비밀번호 규칙 ────────────────────────────────────
-  passwordRulesContainer: {
-    paddingHorizontal: 4,
-  },
-  passwordRule: {
-    fontFamily: 'Pretendard',
-    fontSize: 12,
-    color: '#757684',
     lineHeight: 18,
   },
 

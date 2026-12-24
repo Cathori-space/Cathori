@@ -5,7 +5,7 @@
  */
 
 import { Feather } from '@expo/vector-icons';
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -38,8 +38,23 @@ export default function BookmarkScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
-    isRefetching,
   } = useBookmarkedNotices();
+
+  // 북마크 변경에 따른 백그라운드 재조회와 수동 새로고침을 분리한다.
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    if (isManualRefreshing) return;
+
+    setIsManualRefreshing(true);
+
+    try {
+      await refetch();
+    } finally {
+      setIsManualRefreshing(false);
+    }
+  };
+
   const {
     mutate: toggleBookmarkMutate,
     isPending: isBookmarkPending,
@@ -133,8 +148,8 @@ export default function BookmarkScreen() {
           ]}
           refreshControl={
             <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={refetch}
+              refreshing={isManualRefreshing}
+              onRefresh={handleRefresh}
               colors={[Colors.primary]}
             />
           }

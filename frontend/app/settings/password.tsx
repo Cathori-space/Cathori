@@ -27,6 +27,7 @@ import { Colors } from '@/src/constants/colors';
 import { FieldError, NewPasswordFields, isNewPasswordReady } from '@/src/features/auth/components';
 import { usePasswordChange } from '@/src/features/auth/hooks';
 import { signOut } from '@/src/features/auth/signOut';
+import { getSessionId, isCurrentSession } from '@/src/services/session';
 import { SubHeader } from '@/src/shared/components';
 
 export default function PasswordChangeScreen() {
@@ -55,6 +56,7 @@ export default function PasswordChangeScreen() {
    * 찾기 화면은 비로그인 전용(라우트 가드)이라 로그인한 채로는 열 수 없다 (#249 결정).
    */
   const handleForgot = () => {
+    const sessionId = getSessionId();
     Alert.alert(
       '비밀번호 찾기',
       '로그아웃한 뒤 이메일 인증으로 새 비밀번호를 설정해요.',
@@ -64,10 +66,18 @@ export default function PasswordChangeScreen() {
           text: '계속',
           onPress: async () => {
             setIsSigningOut(true);
-            await signOut();
+            const endingSessionId = await signOut(sessionId);
+            if (endingSessionId === null) {
+              setIsSigningOut(false);
+              return;
+            }
             // clearAuth로 깨어난 라우트 가드가 먼저 로그인으로 보내도록 한 틱 양보한 뒤 이동한다.
             // 가드가 나중에 돌면 찾기 화면을 로그인으로 덮어쓸 수 있다. 결과 스택: [(tabs), 로그인, 찾기]
             setTimeout(() => {
+              if (!isCurrentSession(endingSessionId)) {
+                setIsSigningOut(false);
+                return;
+              }
               router.replace('/login' as never);
               router.push('/password-reset' as never);
             }, 0);

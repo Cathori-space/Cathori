@@ -44,9 +44,10 @@ import {
 } from 'react-native';
 
 import { Colors } from '@/src/constants/colors';
+import { signOut } from '@/src/features/auth/signOut';
 import { openStoreReviewPage } from '@/src/features/reviews';
 import { getSessionId, isCurrentSession } from '@/src/services/session';
-import { logout, withdraw } from '@/src/services/auth';
+import { withdraw } from '@/src/services/auth';
 import { unregisterDeviceToken } from '@/src/services/pushToken';
 import { MainHeader } from '@/src/shared/components';
 import { useAuthStore } from '@/src/store/useAuthStore';
@@ -319,7 +320,7 @@ const checkNotificationPermission = async () => {
     await finishLocalLogout();
   };
 
-  /** 로그아웃 — 서버 refresh token 폐기 → 로컬 인증 삭제 → 로그인 화면 이동 */
+  /** 로그아웃 — 공용 정리 후 종료 세션이 유지되면 로그인 화면 이동 */
   const handleLogout = () => {
     const sessionId = getSessionId();
     Alert.alert(
@@ -331,23 +332,9 @@ const checkNotificationPermission = async () => {
           text: '로그아웃',
           style: 'destructive',
           onPress: async () => {
-            if (!isCurrentSession(sessionId)) return;
-            // 토큰 반납(DELETE)은 JWT가 아직 유효할 때 먼저 호출해야 한다.
-            // clearAuth()가 먼저면 토큰이 사라져 401이 된다. 실패해도 로그아웃은 진행.
-            try {
-              await unregisterDeviceToken();
-            } catch (e) {
-              console.warn('[push] 토큰 반납 실패:', e);
-            }
-
-            if (!isCurrentSession(sessionId)) return;
-            try {
-              await logout();
-            } catch (e) {
-              // 네트워크 문제로 서버 로그아웃이 실패해도 로컬 로그아웃은 진행한다.
-              console.warn('[auth] 서버 로그아웃 실패:', e);
-            } finally {
-              if (isCurrentSession(sessionId)) await finishLocalLogout();
+            const endingSessionId = await signOut(sessionId);
+            if (endingSessionId !== null && isCurrentSession(endingSessionId)) {
+              router.replace('/login');
             }
           },
         },

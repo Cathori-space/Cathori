@@ -106,7 +106,7 @@ describe('회원가입 학과 검색 모달', () => {
     }
     await act(async () => {
       nodes('TextInput').find((node) => node.props.placeholder === '이메일 아이디')!.props.onChangeText('tester');
-      nodes('TextInput').find((node) => node.props.placeholder === '비밀번호 입력')!.props.onChangeText('Password1!');
+      nodes('TextInput').find((node) => node.props.placeholder === '새 비밀번호 입력')!.props.onChangeText('Password1!');
     });
     await pressText('완료');
     expect(mockRegister).toHaveBeenCalledWith({

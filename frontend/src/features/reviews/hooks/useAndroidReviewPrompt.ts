@@ -1,8 +1,7 @@
 import { useFocusEffect, useIsFocused } from '@react-navigation/native';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, BackHandler } from 'react-native';
+import { Alert, AppState, BackHandler, type AppStateStatus } from 'react-native';
 
-import { ANDROID_REVIEW_COOLDOWN_MS } from '@/src/features/reviews/constants';
 import { openAndroidReviewPage } from '@/src/features/reviews/services/openAndroidReviewPage';
 import {
   canShowAndroidReviewPrompt,
@@ -16,14 +15,12 @@ export type AndroidReviewPromptTrigger = 'usage' | 'back';
 /** ReviewPrompt.android.tsx 전용 리뷰 상태와 메인 피드 포커스 처리를 관리한다. */
 export function useAndroidReviewPrompt() {
   const isFocused = useIsFocused();
+  const [appState, setAppState] = useState<AppStateStatus>(AppState.currentState);
   const hasReachedMinimumUsage = useReviewSessionStore(
     (state) => state.hasReachedMinimumUsage,
   );
   const hasHydrated = useAndroidReviewPolicyStore(
     (state) => state.hasHydrated,
-  );
-  const lastShownAt = useAndroidReviewPolicyStore(
-    (state) => state.lastShownAt,
   );
   const automaticRequestDisabled = useAndroidReviewPolicyStore(
     (state) => state.automaticRequestDisabled,
@@ -38,7 +35,7 @@ export function useAndroidReviewPrompt() {
   const reviewPressInFlightRef = useRef(false);
 
   const tryShowPrompt = useCallback((source: AndroidReviewPromptTrigger = 'usage'): boolean => {
-    if (!isFocused || visibleRef.current) {
+    if (appState !== 'active' || !isFocused || visibleRef.current) {
       return false;
     }
 
@@ -51,7 +48,12 @@ export function useAndroidReviewPrompt() {
     setTrigger(source);
     setVisible(true);
     return true;
-  }, [isFocused]);
+  }, [appState, isFocused]);
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', setAppState);
+    return () => subscription.remove();
+  }, []);
 
   const handleDismiss = useCallback(() => {
     if (!visibleRef.current) return;
@@ -87,9 +89,10 @@ export function useAndroidReviewPrompt() {
     }
   }, []);
 
-  // 3분 사용 조건을 다른 화면에서 충족했다면 메인 피드 복귀 시 실행된다.
+  // 초기 조건 충족·피드 복귀·foreground 전환 시에만 검사한다. 쿨다운 만료를 기다리는 타이머는 두지 않는다.
   useEffect(() => {
     if (
+      appState !== 'active' ||
       !isFocused ||
       !hasReachedMinimumUsage ||
       !hasHydrated ||
@@ -99,30 +102,14 @@ export function useAndroidReviewPrompt() {
       return;
     }
 
-    const now = Date.now();
-    if (canShowAndroidReviewPrompt(useAndroidReviewPolicyStore.getState(), now)) {
-      tryShowPrompt();
-      return;
-    }
-
-    if (lastShownAt == null) return;
-
-    const remainingCooldownMs =
-      ANDROID_REVIEW_COOLDOWN_MS - (now - lastShownAt);
-    if (remainingCooldownMs <= 0) {
-      tryShowPrompt();
-      return;
-    }
-
-    const timer = setTimeout(() => tryShowPrompt('usage'), remainingCooldownMs);
-    return () => clearTimeout(timer);
+    tryShowPrompt();
   }, [
+    appState,
     automaticRequestDisabled,
     hasHydrated,
     hasReachedMinimumUsage,
     hasShownThisSession,
     isFocused,
-    lastShownAt,
     tryShowPrompt,
   ]);
 

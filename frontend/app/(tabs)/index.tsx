@@ -15,7 +15,7 @@
  */
 
 import { useRouter } from 'expo-router';
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -130,17 +130,27 @@ export default function HomeScreen() {
     hasNextPage,
     isFetchingNextPage,
     refetch,
-    isRefetching,
   } = useNotices({
     category: selectedCategory,
     tag: selectedTag,
   });
 
-  const { refreshTags, isRefreshing: isRefreshingTags } = useRefreshTags();
+  const { refreshTags } = useRefreshTags();
+
+  // 백그라운드 재조회와 사용자 수동 새로고침의 UI 상태를 분리한다.
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
 
   const handleRefresh = async () => {
-    // 공지사항 데이터와 태그 데이터를 동시에 새로고침합니다.
-    await Promise.all([refetch(), refreshTags()]);
+    if (isManualRefreshing) return;
+
+    setIsManualRefreshing(true);
+
+    try {
+      // 공지와 태그를 동시에 새로고침하고 성공·실패 여부와 관계없이 두 작업의 종료를 기다린다.
+      await Promise.allSettled([refetch(), refreshTags()]);
+    } finally {
+      setIsManualRefreshing(false);
+    }
   };
 
   const notices = data?.pages.flatMap((page) => page.content) ?? [];
@@ -245,7 +255,7 @@ export default function HomeScreen() {
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
-            refreshing={isRefetching || isRefreshingTags}
+            refreshing={isManualRefreshing}
             onRefresh={handleRefresh}
             colors={[Colors.primary]}
           />

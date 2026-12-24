@@ -5,10 +5,11 @@
  */
 
 import { Feather } from '@expo/vector-icons';
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
+  Platform,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -30,6 +31,10 @@ const ESTIMATED_CARD_HEIGHT = 200;
 
 export default function BookmarkScreen() {
   const insets = useSafeAreaInsets();
+  // 안전 영역과 SubHeader의 높이를 합산한다.
+  // iOS는 새로고침 인디케이터가 헤더에 가려지지 않도록 위치를 조정하고,
+  // Android는 기존 인디케이터 위치를 유지한다.
+  const headerHeight = insets.top + 64;
   const {
     data,
     isLoading,
@@ -38,8 +43,23 @@ export default function BookmarkScreen() {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
-    isRefetching,
   } = useBookmarkedNotices();
+
+  // 북마크 변경에 따른 백그라운드 재조회와 수동 새로고침을 분리한다.
+  const [isManualRefreshing, setIsManualRefreshing] = useState(false);
+
+  const handleRefresh = async () => {
+    if (isManualRefreshing) return;
+
+    setIsManualRefreshing(true);
+
+    try {
+      await refetch();
+    } finally {
+      setIsManualRefreshing(false);
+    }
+  };
+
   const {
     mutate: toggleBookmarkMutate,
     isPending: isBookmarkPending,
@@ -104,7 +124,7 @@ export default function BookmarkScreen() {
         <View
           style={[
             styles.errorContainer,
-            { paddingTop: insets.top + 64, paddingBottom: insets.bottom },
+            { paddingTop: headerHeight, paddingBottom: insets.bottom },
           ]}
         >
           <Feather name="alert-circle" size={48} color={Colors.separator} />
@@ -126,16 +146,17 @@ export default function BookmarkScreen() {
           contentContainerStyle={[
             styles.listContent,
             {
-              paddingTop: insets.top + 64 + 16,
+              paddingTop: headerHeight + 16,
               paddingBottom: insets.bottom + 100,
             },
             notices.length === 0 && styles.emptyListContent,
           ]}
           refreshControl={
             <RefreshControl
-              refreshing={isRefetching}
-              onRefresh={refetch}
+              refreshing={isManualRefreshing}
+              onRefresh={handleRefresh}
               colors={[Colors.primary]}
+              progressViewOffset={Platform.OS === 'ios' ? headerHeight : undefined}
             />
           }
           showsVerticalScrollIndicator={false}

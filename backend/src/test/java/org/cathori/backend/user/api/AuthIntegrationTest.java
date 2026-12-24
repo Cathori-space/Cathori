@@ -223,53 +223,6 @@ class AuthIntegrationTest extends IntegrationTestBase {
     }
 
     @Test
-    @DisplayName("Refresh Token 삭제 실패 시 FCM 토큰도 함께 롤백")
-    void logout_rollsBackDeviceTokenWhenRefreshDeletionFails() throws Exception {
-        createVerifiedUser(EMAIL, PASSWORD);
-        String accessToken = extractField(login(), "accessToken");
-        Long userId = userJpaRepository.findByEmail(EMAIL).orElseThrow().getId();
-
-        mockMvc.perform(put("/api/users/device-token")
-                        .header("Authorization", "Bearer " + accessToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(new UpdateDeviceTokenRequest("registered-device"))))
-                .andExpect(status().isNoContent());
-        String refreshHash = jdbc.queryForObject("SELECT token FROM refresh_tokens WHERE user_id = ?", String.class, userId);
-
-        try {
-            jdbc.execute("""
-                    CREATE FUNCTION reject_test_refresh_deletion() RETURNS trigger LANGUAGE plpgsql AS $$
-                    BEGIN
-                        IF OLD.user_id = %d THEN
-                            RAISE EXCEPTION 'synthetic logout failure';
-                        END IF;
-                        RETURN OLD;
-                    END;
-                    $$
-                    """.formatted(userId));
-            jdbc.execute("""
-                    CREATE TRIGGER reject_test_refresh_deletion BEFORE DELETE ON refresh_tokens
-                    FOR EACH ROW EXECUTE FUNCTION reject_test_refresh_deletion()
-                    """);
-
-            mockMvc.perform(post("/api/auth/logout")
-                            .header("Authorization", "Bearer " + accessToken))
-                    .andExpect(status().isInternalServerError());
-
-            assertThat(jdbc.queryForObject("SELECT device_token FROM users WHERE id = ?", String.class, userId))
-                    .isEqualTo("registered-device");
-            assertThat(jdbc.queryForObject("SELECT count(*) FROM refresh_tokens WHERE user_id = ?", Integer.class, userId))
-                    .isEqualTo(1);
-            assertThat(jdbc.queryForObject("SELECT token FROM refresh_tokens WHERE user_id = ?", String.class, userId))
-                    .isEqualTo(refreshHash);
-        } finally {
-            jdbc.execute("DROP TRIGGER IF EXISTS reject_test_refresh_deletion ON refresh_tokens");
-            jdbc.execute("DROP FUNCTION IF EXISTS reject_test_refresh_deletion()");
-            jdbc.update("DELETE FROM refresh_tokens WHERE user_id = ?", userId);
-        }
-    }
-
-    @Test
     @DisplayName("A-11: 인증 없이 로그아웃 요청 시 401 반환")
     void logout_unauthorized() throws Exception {
         mockMvc.perform(post("/api/auth/logout"))

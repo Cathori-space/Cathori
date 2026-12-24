@@ -11,14 +11,18 @@ jest.mock('react-native', () => {
     ScrollView: component('ScrollView'), KeyboardAvoidingView: component('KeyboardAvoidingView'),
     ActivityIndicator: component('ActivityIndicator'), RefreshControl: component('RefreshControl'),
     Switch: component('Switch'), Modal: (props) => props.visible ? React.createElement('Modal', props, props.children) : null,
-    FlatList: (props) => React.createElement('FlatList', props,
-      typeof props.ListHeaderComponent === 'function' ? React.createElement(props.ListHeaderComponent) : props.ListHeaderComponent,
-      props.data.length ? props.data.map((item, index) => React.createElement(React.Fragment, { key: index }, props.renderItem({ item, index })))
-        : typeof props.ListEmptyComponent === 'function' ? React.createElement(props.ListEmptyComponent) : props.ListEmptyComponent),
+    FlatList: React.forwardRef(function MockFlatList(props, ref) {
+      React.useImperativeHandle(ref, () => ({ scrollToIndex: jest.fn(), scrollToOffset: jest.fn() }));
+      return React.createElement('FlatList', props,
+        typeof props.ListHeaderComponent === 'function' ? React.createElement(props.ListHeaderComponent) : props.ListHeaderComponent,
+        props.data.length ? props.data.map((item, index) => React.createElement(React.Fragment, { key: index }, props.renderItem({ item, index })))
+          : typeof props.ListEmptyComponent === 'function' ? React.createElement(props.ListEmptyComponent) : props.ListEmptyComponent);
+    }),
     StyleSheet: { create: (s) => s, hairlineWidth: 1, absoluteFillObject: {} },
     Platform: { OS: 'ios', select: (options) => options.ios ?? options.default },
     Dimensions: { get: () => ({ width: 390, height: 844 }) },
     AppState: { currentState: 'active', addEventListener: jest.fn(() => ({ remove: jest.fn() })) },
+    Keyboard: { dismiss: jest.fn() },
     Alert: { alert: jest.fn() }, ToastAndroid: { show: jest.fn(), SHORT: 0 },
     Linking: { openURL: jest.fn(), openSettings: jest.fn() }, Share: { share: jest.fn() },
   };

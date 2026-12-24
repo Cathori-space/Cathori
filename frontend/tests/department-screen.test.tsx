@@ -1,5 +1,3 @@
-import './department-setup.cjs';
-
 import React, { act } from 'react';
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';

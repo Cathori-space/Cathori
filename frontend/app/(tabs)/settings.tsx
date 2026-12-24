@@ -309,13 +309,10 @@ const checkNotificationPermission = async () => {
       Alert.alert('탈퇴 실패', '회원탈퇴 중 오류가 발생했습니다. 잠시 후 다시 시도해주세요.');
       return;
     }
+    // 탈퇴 요청 중 인증 세션이 변경되었다면 로컬 인증 정보를 정리하지 않는다.
     if (!isCurrentSession(sessionId)) return;
-    try {
-      await unregisterDeviceToken();
-    } catch (e) {
-      console.warn('[push] 토큰 반납 실패:', e);
-    }
-    if (!isCurrentSession(sessionId)) return;
+
+// 회원탈퇴 시 서버에서 기기 토큰도 함께 삭제되므로 별도 반납 없이 로컬 로그아웃을 진행한다.
     await finishLocalLogout();
   };
 

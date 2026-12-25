@@ -33,7 +33,8 @@ interface AuthState {
 
 const EMPTY_AUTH = { accessToken: null, refreshToken: null, user: null, tags: [] as UserTag[] };
 
-// 실패 후 정리를 포함한 인증 저장 작업의 실행 순서를 관리한다.
+// 이전 인증 정보의 저장·삭제 및 실패 후 정리가
+// 새로운 로그인 토큰 저장과 겹치지 않도록 실행 순서를 보장한다.
 let storageTask: Promise<unknown> = Promise.resolve();
 function enqueueStorage<T>(task: () => Promise<T>): Promise<T> {
   const next = storageTask.then(task);

@@ -47,16 +47,15 @@ function resetSession() {
   void queryClient.cancelQueries();
   queryClient.clear();
   useMembershipPromptStore.getState().close();
-  useSearchHistoryStore.getState().clearAll();
-  useGuestSearchHistoryStore.getState().clearAll();
+  useSearchHistoryStore.resetSession();
+  useGuestSearchHistoryStore.resetSession();
   return id;
 }
 
-function flushSearchHistory() {
-  return Promise.all([
-    useSearchHistoryStore.getState().flush(),
-    useGuestSearchHistoryStore.getState().flush(),
-  ]);
+function memberHistoryScope(refreshToken: string): string | null {
+  // JWT payload에는 발급마다 고유한 jti가 포함된다. 서명과 토큰 원문은 저장하지 않는다.
+  const parts = refreshToken.split('.');
+  return parts.length === 3 && parts[1] ? parts[1] : null;
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -72,7 +71,6 @@ export const useAuthStore = create<AuthState>()(
         set({ ...EMPTY_AUTH, status: 'initializing', sessionId: id });
         try {
           await enqueueStorage(async () => {
-            await flushSearchHistory();
             // 대기 중 세션이 바뀌면 이전 로그인 결과를 저장하지 않는다.
             assertCurrentSession(id);
             await clearGuestSelection();
@@ -80,6 +78,7 @@ export const useAuthStore = create<AuthState>()(
           });
           // 저장 중 로그아웃한 세션을 다시 인증하지 않는다.
           assertCurrentSession(id);
+          useSearchHistoryStore.startSession(memberHistoryScope(response.refreshToken));
           set({
             status: 'authenticated',
             accessToken: response.accessToken,
@@ -107,6 +106,7 @@ export const useAuthStore = create<AuthState>()(
           await saveTokens(tokens);
         });
         assertCurrentSession(expectedSession);
+        useSearchHistoryStore.renewSession(memberHistoryScope(tokens.refreshToken));
         set(tokens);
       },
 
@@ -117,7 +117,6 @@ export const useAuthStore = create<AuthState>()(
         return enqueueStorage(async () => {
           try {
             await clearTokens();
-            await flushSearchHistory();
           } finally {
             await clearGuestSelection();
           }
@@ -130,12 +129,12 @@ export const useAuthStore = create<AuthState>()(
         const id = resetSession();
         set({ ...EMPTY_AUTH, status: 'initializing', sessionId: id });
         try {
-          await enqueueStorage(async () => {
-            await flushSearchHistory();
+          const selection = await enqueueStorage(async () => {
             await clearTokens();
-            await saveGuestSelection();
+            return saveGuestSelection();
           });
           assertCurrentSession(id);
+          useGuestSearchHistoryStore.startSession(selection);
           set({ status: 'guest' });
         } catch (error) {
           if (getSessionId() === id) set({ status: 'unauthenticated' });
@@ -150,13 +149,26 @@ export const useAuthStore = create<AuthState>()(
             const tokens = await getTokens();
             if (tokens) {
               await clearGuestSelection();
-              return { ...tokens, status: 'authenticated' as const };
+              return { state: { ...tokens, status: 'authenticated' as const }, guestSelection: null };
             }
             const guestSelected = await getGuestSelection();
-            return { ...EMPTY_AUTH, status: guestSelected ? 'guest' as const : 'unauthenticated' as const };
+            return {
+              state: { ...EMPTY_AUTH, status: guestSelected ? 'guest' as const : 'unauthenticated' as const },
+              guestSelection: guestSelected,
+            };
           });
           assertCurrentSession(id);
-          set(restored);
+          if (restored.state.status === 'authenticated') {
+            useGuestSearchHistoryStore.resetSession();
+            useSearchHistoryStore.restoreSession(memberHistoryScope(restored.state.refreshToken));
+          } else if (restored.guestSelection) {
+            useSearchHistoryStore.resetSession();
+            useGuestSearchHistoryStore.restoreSession(restored.guestSelection);
+          } else {
+            useSearchHistoryStore.resetSession();
+            useGuestSearchHistoryStore.resetSession();
+          }
+          set(restored.state);
         } catch (error) {
           if (getSessionId() === id) set({ ...EMPTY_AUTH, status: 'unauthenticated' });
           throw error;

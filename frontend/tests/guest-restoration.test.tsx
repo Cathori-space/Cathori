@@ -36,7 +36,7 @@ afterEach(async () => {
 describe('게스트 선택의 재실행 복원', () => {
   it('새 인증 스토어에서도 저장된 게스트 선택을 토큰 없이 복원한다', async () => {
     await useAuthStore.getState().enterGuest();
-    expect(storage.get(GUEST_SELECTION_KEY)).toBe('true');
+    expect(storage.get(GUEST_SELECTION_KEY)).toEqual(expect.stringMatching(/^guest:/));
 
     let restartedStore!: typeof useAuthStore;
     jest.isolateModules(() => {
@@ -50,6 +50,12 @@ describe('게스트 선택의 재실행 복원', () => {
       status: 'guest', accessToken: null, refreshToken: null, user: null, tags: [],
     });
     expect(SecureStore.setItemAsync).not.toHaveBeenCalled();
+  });
+
+  it('이전 버전의 true 선택 기록도 게스트로 복원한다', async () => {
+    storage.set(GUEST_SELECTION_KEY, 'true');
+    await useAuthStore.getState().initializeAuth();
+    expect(useAuthStore.getState().status).toBe('guest');
   });
 
   it.each(['false', 'invalid'])('게스트 선택 기록이 %s이면 로그인 대기 상태로 시작한다', async (value) => {
@@ -132,7 +138,7 @@ describe('회원 전환 시 게스트 선택 기록 정리', () => {
     await useAuthStore.getState().enterGuest();
     transport.mockImplementation((config) => rejectStatus(config, 401));
     await expect(apiClient.post('/api/auth/login', {})).rejects.toMatchObject({ response: { status: 401 } });
-    expect(storage.get(GUEST_SELECTION_KEY)).toBe('true');
+    expect(storage.get(GUEST_SELECTION_KEY)).toEqual(expect.stringMatching(/^guest:/));
     expect(useAuthStore.getState().status).toBe('guest');
     await useAuthStore.getState().initializeAuth();
     expect(useAuthStore.getState().status).toBe('guest');

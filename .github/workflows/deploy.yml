@@ -52,16 +52,26 @@ jobs:
 
       - name: Deploy via SSH
         uses: appleboy/ssh-action@v1
+        env:
+          GHCR_USERNAME: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
           host:     ${{ secrets.WAS_HOST }}
           username: ${{ secrets.WAS_USER }}
           key:      ${{ secrets.WAS_SSH_KEY }}
+          envs: GHCR_USERNAME,GHCR_TOKEN
           script: |
             set -e
+            # 성공·실패 모두 이번 GHCR 로그인 정보를 정리
+            trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
             cd /home/${{ secrets.WAS_USER }}/Cathori
 
             # 최신 코드 받기
             git pull origin main
+
+            # 서버에서도 이번 배포의 GITHUB_TOKEN으로 인증
+            printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GHCR_USERNAME" --password-stdin
+            unset GHCR_TOKEN
 
             # GitHub Actions에서 빌드한 최신 backend 이미지 받기
             docker compose -f docker-compose.prod.yml pull backend

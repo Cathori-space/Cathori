@@ -10,6 +10,7 @@ import org.cathori.backend.user.domain.User;
 import org.cathori.backend.user.domain.UserRepository;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Optional;
@@ -97,6 +98,11 @@ public class UserService {
 
     @Transactional
     public void clearDeviceToken(Long userId) {
+        clearDeviceTokenInTransaction(userId);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void clearDeviceTokenInTransaction(Long userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new BusinessException(UserErrorCode.USER_NOT_FOUND));
         user.clearDeviceToken();

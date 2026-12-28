@@ -1,0 +1,37 @@
+name: Test SSH fingerprint
+
+# 임시 연결 검증용 워크플로. 검증 완료 후 병합 전에 제거한다.
+on:
+  push:
+    branches:
+      - chore/ghcr-pull-github-token-306
+    paths:
+      - '.github/workflows/test-ssh.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  test-ssh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Validate SSH fingerprint
+        env:
+          WAS_SSH_FINGERPRINT: ${{ secrets.WAS_SSH_FINGERPRINT }}
+        run: |
+          if [ -z "$WAS_SSH_FINGERPRINT" ]; then
+            echo "::error::WAS_SSH_FINGERPRINT secret is required for SSH host verification."
+            exit 1
+          fi
+
+      - name: Verify SSH connection
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.WAS_HOST }}
+          username: ${{ secrets.WAS_USER }}
+          key: ${{ secrets.WAS_SSH_KEY }}
+          fingerprint: ${{ secrets.WAS_SSH_FINGERPRINT }}
+          timeout: 30s
+          command_timeout: 30s
+          script: echo "SSH fingerprint verification succeeded."

@@ -27,6 +27,15 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate SSH fingerprint
+        env:
+          WAS_SSH_FINGERPRINT: ${{ secrets.WAS_SSH_FINGERPRINT }}
+        run: |
+          if [ -z "$WAS_SSH_FINGERPRINT" ]; then
+            echo "::error::WAS_SSH_FINGERPRINT secret is required for SSH host verification."
+            exit 1
+          fi
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
@@ -59,11 +68,16 @@ jobs:
           host:     ${{ secrets.WAS_HOST }}
           username: ${{ secrets.WAS_USER }}
           key:      ${{ secrets.WAS_SSH_KEY }}
+          fingerprint: ${{ secrets.WAS_SSH_FINGERPRINT }}
           envs: GHCR_USERNAME,GHCR_TOKEN
           script: |
             set -e
             # 성공·실패 모두 이번 GHCR 로그인 정보를 정리
-            trap 'docker logout ghcr.io >/dev/null 2>&1 || true' EXIT
+            trap '
+              if ! docker logout ghcr.io >/dev/null 2>&1; then
+                printf "%s\n" "WARNING: GHCR logout failed; credentials may remain on the server." >&2
+              fi
+            ' EXIT
             cd /home/${{ secrets.WAS_USER }}/Cathori
 
             # 최신 코드 받기
